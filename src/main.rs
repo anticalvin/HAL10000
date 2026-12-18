@@ -17,7 +17,7 @@ Json(serde_json::json!({"reply":reply}))}
 let initial=match tokio::fs::read(path()).await {Ok(v)=>serde_json::from_slice(&v)?,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Brain::default(),Err(e)=>return Err(e.into())};
 let brain=Arc::new(Mutex::new(initial));let worker=brain.clone();
 tokio::spawn(async move {let mut timer=tokio::time::interval(std::time::Duration::from_secs(5));timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);loop{timer.tick().await;let mut b=worker.lock().await;b.ticks=b.ticks.saturating_add(1);let x=(b.ticks%31) as i64;let y=2*x+1;b.scores[0]+=u64::from(x==y);b.scores[1]+=u64::from(2*x+1==y);b.facts.entry("identity".into()).or_insert_with(||"HAL10000: native Rust research runtime".into());b.episodes+=1;if let Err(e)=save(&b).await{eprintln!("checkpoint failed: {e}");}}});
-let app=Router::new().route("/",get(||async{Html(include_str!("../index.html"))})).route("/api/status",get(status)).route("/api/talk",post(talk)).with_state(brain);
+let app=Router::new().route("/",get(||async{Html(include_str!("../index.html"))})).route("/api/search",post(search)).route("/api/image",post(image)).route("/api/status",get(status)).route("/api/talk",post(talk)).with_state(brain);
 let port=std::env::var("PORT").unwrap_or("8080".into());let listener=tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;axum::serve(listener,app).await?;Ok(())}
 
 fn infer(data:&str)->String {
@@ -29,3 +29,21 @@ fn infer(data:&str)->String {
  match found.as_slice(){[(a,b)]=>format!("Inferred y = {a}x + {b}. Fits all observations within my affine hypothesis class."),[]=>"No affine rule in my search range fits.".into(),_=>"Ambiguous: provide more distinct inputs.".into()}
 }
 #[cfg(test)] mod tests {use super::*;#[test]fn affine(){assert!(infer("0:1 1:3 2:5").contains("2x + 1"));}#[test]fn ambiguous(){assert!(infer("0:1 0:1").contains("Ambiguous"));}#[test]fn invalid(){assert!(infer("bad").contains("Use infer"));}}
+
+type ToolResult=Result<Json<serde_json::Value>,(axum::http::StatusCode,String)>;
+fn failure(s:&str)->(axum::http::StatusCode,String){(axum::http::StatusCode::BAD_GATEWAY,s.into())}
+static CLIENT:std::sync::OnceLock<reqwest::Client>=std::sync::OnceLock::new();
+fn client()->&'static reqwest::Client{CLIENT.get_or_init(||reqwest::Client::builder().timeout(std::time::Duration::from_secs(180)).redirect(reqwest::redirect::Policy::none()).build().expect("HTTP client"))}
+async fn search(Json(q):Json<Request>)->ToolResult{
+let base=std::env::var("HAL_SEARCH_URL").map_err(|_|failure("Search provider not configured"))?;
+if q.text.trim().is_empty()||q.text.len()>1000{return Err(failure("Invalid query"))}
+let v:serde_json::Value=client().get(format!("{}/search",base.trim_end_matches('/'))).query(&[("q",q.text.as_str()),("format","json")]).timeout(std::time::Duration::from_secs(15)).send().await.map_err(|_|failure("Search unavailable"))?.error_for_status().map_err(|_|failure("Search provider rejected request"))?.json().await.map_err(|_|failure("Invalid search response"))?;
+let results:Vec<_>=v["results"].as_array().into_iter().flatten().filter(|x|x["url"].as_str().is_some_and(|u|u.starts_with("https://")||u.starts_with("http://"))).take(5).map(|x|serde_json::json!({"title":x["title"],"url":x["url"],"content":x["content"].as_str().unwrap_or("").chars().take(500).collect::<String>()})).collect();
+Ok(Json(serde_json::json!({"results":results})))}
+async fn image(Json(q):Json<Request>)->ToolResult{
+static SLOT:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(1);
+let _permit=SLOT.try_acquire().map_err(|_|failure("Image engine busy"))?;
+let base=std::env::var("HAL_IMAGE_URL").map_err(|_|failure("Native image engine not configured"))?;
+if q.text.trim().is_empty()||q.text.len()>1000{return Err(failure("Invalid prompt"))}
+let v:serde_json::Value=client().post(format!("{}/sdapi/v1/txt2img",base.trim_end_matches('/'))).json(&serde_json::json!({"prompt":q.text,"width":512,"height":512,"batch_size":1,"steps":4,"cfg_scale":1.0})).send().await.map_err(|_|failure("Image engine unavailable"))?.error_for_status().map_err(|_|failure("Image engine rejected request"))?.json().await.map_err(|_|failure("Invalid image response"))?;
+let b=v["images"][0].as_str().ok_or_else(||failure("No image returned"))?;if b.len()>8000000{return Err(failure("Image too large"))}Ok(Json(serde_json::json!({"image":b})))}
