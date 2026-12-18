@@ -21,7 +21,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p site
-          cp index.html laboratory.html site/
+          cp index.html laboratory.html creative.html site/
           mkdir -p site/knowledge
           cp knowledge/hal.json site/knowledge/hal.json
           touch site/.nojekyll
