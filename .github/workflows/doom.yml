@@ -1,0 +1,26 @@
+name: DOOM research
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - research/doom_probe.py
+      - .github/workflows/doom.yml
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0t64
+      - run: pip install vizdoom==1.2.4 numpy==1.26.4
+      - run: python research/doom_probe.py > doom-results.jsonl
+      - run: python -c "import json; print(json.dumps([json.loads(l) for l in open('doom-results.jsonl')]))" > doom-results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doom-results
+          path: doom-results.json
