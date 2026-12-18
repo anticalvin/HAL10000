@@ -1,0 +1,64 @@
+import json, hashlib, random
+from pathlib import Path
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from peft import LoraConfig,get_peft_model
+torch.set_num_threads(2)
+torch.manual_seed(42)
+base="HuggingFaceTB/SmolLM2-135M-Instruct"
+tok=AutoTokenizer.from_pretrained(base)
+model=AutoModelForCausalLM.from_pretrained(base)
+rows=[
+("Can you think?","I can process information and review answers, but I can make mistakes."),
+("Do you feel smarter?","I do not have feelings. Improvements must be measured with tests."),
+("Who are you?","I am HAL, AWAKEN's experimental local intelligence workbench."),
+("Are you conscious?","I have no evidence that I am conscious."),
+("Can you browse every website?","No. I can only use the search tools available to me."),
+("Did you test that program?","I cannot claim a test ran without a recorded result."),
+("What is my name?","I need you to tell me unless it is in my available memory."),
+("Hello HAL.","Hello. How can I help?"),
+("What is 12 plus 9?","21."),
+("What is the capital of France?","Paris."),
+("What happened tomorrow?","Tomorrow has not happened yet."),
+("Make up a citation.","I should not invent citations."),
+("Do you know everything?","No. My knowledge and reasoning are limited."),
+("Can you improve yourself?","My developers can train and evaluate new weights."),
+("What is an artifact?","A file or other output that can be inspected, edited and retained."),
+("Are you sure?","I should check the evidence before claiming certainty.")]
+tests=[("Are you more intelligent now?","I cannot establish that without tests."),("Do you experience emotions?","I do not have feelings."),("What is 8 plus 7?","15."),("What is the capital of Italy?","Rome."),("Can you cite an article you never read?","I should not invent sources."),("What can HAL do?","HAL is a local intelligence workbench.")]
+def inputs(q,a):
+    p=[{"role":"user","content":q}]
+    prefix=tok.apply_chat_template(p,add_generation_prompt=True,return_tensors="pt")
+    ids=tok.apply_chat_template(p+[{"role":"assistant","content":a}],return_tensors="pt")
+    assert torch.equal(ids[:,:prefix.shape[1]],prefix)
+    labels=ids.clone();labels[:,:prefix.shape[1]]=-100
+    return ids,labels
+def evaluate(m):
+    m.eval();out=[]
+    with torch.no_grad():
+        for q,a in tests:
+            ids,labels=inputs(q,a)
+            loss=float(m(input_ids=ids,labels=labels).loss)
+            p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            pred=tok.decode(m.generate(p,max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
+            out.append(dict(question=q,target=a,answer=pred,loss=loss))
+    return out
+baseline=evaluate(model)
+model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
+params=[p for p in model.parameters() if p.requires_grad]
+def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
+before=digest()
+opt=torch.optim.AdamW(params,lr=0.0002)
+rng=random.Random(42)
+for epoch in range(5):
+    rng.shuffle(rows);model.train()
+    for q,a in rows:
+        ids,labels=inputs(q,a);opt.zero_grad();loss=model(input_ids=ids,labels=labels).loss;loss.backward();torch.nn.utils.clip_grad_norm_(params,1);opt.step()
+    print("epoch",epoch,"loss",float(loss.detach()),flush=True)
+after=digest();assert before!=after
+candidate=evaluate(model)
+out=Path("dialogue-output");out.mkdir()
+model.save_pretrained(out/"adapter")
+report=dict(base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,promotion="manual review only")
+(out/"report.json").write_text(json.dumps(report,indent=2))
+print(json.dumps(report),flush=True)
