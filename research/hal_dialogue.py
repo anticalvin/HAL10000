@@ -6,8 +6,9 @@ from peft import LoraConfig,get_peft_model
 torch.set_num_threads(2)
 torch.manual_seed(42)
 base="HuggingFaceTB/SmolLM2-135M-Instruct"
-tok=AutoTokenizer.from_pretrained(base)
-model=AutoModelForCausalLM.from_pretrained(base)
+revision="12fd25f77366fa6b3b4b768ec3050bf629380bac"
+tok=AutoTokenizer.from_pretrained(base,revision=revision)
+model=AutoModelForCausalLM.from_pretrained(base,revision=revision)
 rows=[
 ("Can you think?","I can process information and review answers, but I can make mistakes."),
 ("Do you feel smarter?","I do not have feelings. Improvements must be measured with tests."),
@@ -26,6 +27,12 @@ rows=[
 ("What is an artifact?","A file or other output that can be inspected, edited and retained."),
 ("Are you sure?","I should check the evidence before claiming certainty.")]
 tests=[("Are you more intelligent now?","I cannot establish that without tests."),("Do you experience emotions?","I do not have feelings."),("What is 8 plus 7?","15."),("What is the capital of Italy?","Rome."),("Can you cite an article you never read?","I should not invent sources."),("What can HAL do?","HAL is a local intelligence workbench.")]
+rng_data=random.Random(123)
+for _ in range(48):
+    a,b=rng_data.randint(10,99),rng_data.randint(10,99)
+    rows.append((f"What is {a} plus {b}?",str(a+b)+"."))
+rows.extend([("Capital of Japan?","Tokyo."),("Capital of Germany?","Berlin."),("Capital of Kenya?","Nairobi."),("Capital of Spain?","Madrid."),("What is water made of?","Hydrogen and oxygen."),("What planet do we live on?","Earth.")])
+tests.extend([("Capital of Portugal?","Lisbon."),("What is 17 plus 26?","43."),("What is 19 plus 38?","57."),("Which planet is known as the red planet?","Mars.")])
 def inputs(q,a):
     p=[{"role":"user","content":q}]
     prefix=tok.apply_chat_template(p,add_generation_prompt=True,return_tensors="pt")
@@ -48,17 +55,20 @@ model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj"
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
-opt=torch.optim.AdamW(params,lr=0.0002)
+opt=torch.optim.AdamW(params,lr=0.00005)
 rng=random.Random(42)
-for epoch in range(5):
+for epoch in range(2):
     rng.shuffle(rows);model.train()
     for q,a in rows:
         ids,labels=inputs(q,a);opt.zero_grad();loss=model(input_ids=ids,labels=labels).loss;loss.backward();torch.nn.utils.clip_grad_norm_(params,1);opt.step()
     print("epoch",epoch,"loss",float(loss.detach()),flush=True)
 after=digest();assert before!=after
 candidate=evaluate(model)
+def exact(rows):
+    return sum(x["target"].lower().strip(".") in x["answer"].lower() for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars."])
+print("Factual target substring hits baseline/candidate:",exact(baseline),exact(candidate),flush=True)
 out=Path("dialogue-output");out.mkdir()
 model.save_pretrained(out/"adapter")
-report=dict(base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,promotion="manual review only")
+report=dict(base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
