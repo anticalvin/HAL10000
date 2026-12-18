@@ -17,7 +17,7 @@ Json(serde_json::json!({"reply":reply}))}
 let initial=match tokio::fs::read(path()).await {Ok(v)=>serde_json::from_slice(&v)?,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Brain::default(),Err(e)=>return Err(e.into())};
 let brain=Arc::new(Mutex::new(initial));let worker=brain.clone();
 tokio::spawn(async move {let mut timer=tokio::time::interval(std::time::Duration::from_secs(5));timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);loop{timer.tick().await;let mut b=worker.lock().await;b.ticks=b.ticks.saturating_add(1);let x=(b.ticks%31) as i64;let y=2*x+1;b.scores[0]+=u64::from(x==y);b.scores[1]+=u64::from(2*x+1==y);b.facts.entry("identity".into()).or_insert_with(||"HAL10000: native Rust research runtime".into());b.episodes+=1;if let Err(e)=save(&b).await{eprintln!("checkpoint failed: {e}");}}});
-let app=Router::new().route("/",get(||async{Html(include_str!("../web/index.html"))})).route("/api/status",get(status)).route("/api/talk",post(talk)).with_state(brain);
+let app=Router::new().route("/",get(||async{Html(include_str!("../index.html"))})).route("/api/status",get(status)).route("/api/talk",post(talk)).with_state(brain);
 let port=std::env::var("PORT").unwrap_or("8080".into());let listener=tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;axum::serve(listener,app).await?;Ok(())}
 
 fn infer(data:&str)->String {
