@@ -1,0 +1,37 @@
+name: Image model contract
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/image-contract.yml'
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install huggingface_hub onnx
+      - run: |
+          python - <<'PY'
+          from huggingface_hub import HfApi, hf_hub_download
+          import onnx
+          repo = 'utkucoban/NanoDiffuser'
+          api = HfApi()
+          info = api.model_info(repo, files_metadata=True)
+          print('Revision:', info.sha)
+          for f in info.siblings:
+              print(f.rfilename, f.size)
+          graphs = [f.rfilename for f in info.siblings if f.rfilename.endswith('.onnx')]
+          assert graphs, 'No ONNX graphs'
+          for name in graphs:
+              path = hf_hub_download(repo, name, revision=info.sha)
+              model = onnx.load(path, load_external_data=False)
+              print('GRAPH', name)
+              for v in list(model.graph.input)+list(model.graph.output):
+                  print(v)
+              for t in model.graph.initializer:
+                  if t.external_data:
+                      print('External data', [(x.key,x.value) for x in t.external_data])
+                      break
+          PY
