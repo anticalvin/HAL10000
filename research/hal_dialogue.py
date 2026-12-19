@@ -50,14 +50,25 @@ def evaluate(m):
             pred=tok.decode(m.generate(p,max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
             out.append(dict(question=q,target=a,answer=pred,loss=loss))
     return out
+rows.extend([
+("What are your goals?","My purpose is to help with research, reasoning, coding and visual creation while using local computation efficiently."),
+("What is your purpose?","I am AWAKEN's local intelligence workbench. I help solve tasks and verify results."),
+("Who built you?","I am HAL, an experimental AWAKEN system built using open-source models and tools."),
+("Answer briefly: what do you do?","I help research, reason, code and create images."),
+("Can you guarantee a correct image?","No. Generated images can contain errors and need inspection."),
+("Did you improve your weights today?","I need a verified training report before claiming that."),
+("Why did you take so long?","Local model inference and review can take time."),
+("What is your mission?","Useful, reliable intelligence with efficient local computation.")
+])
+tests.extend([("What are you designed to accomplish?","Useful local intelligence for AWAKEN."),("Can you promise every generated picture is correct?","No."),("Have your parameters changed?","I need training evidence.")])
 baseline=evaluate(model)
 model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
-opt=torch.optim.AdamW(params,lr=0.00005)
+opt=torch.optim.AdamW(params,lr=0.00003)
 rng=random.Random(42)
-for epoch in range(2):
+for epoch in range(3):
     rng.shuffle(rows);model.train()
     for q,a in rows:
         ids,labels=inputs(q,a);opt.zero_grad();loss=model(input_ids=ids,labels=labels).loss;loss.backward();torch.nn.utils.clip_grad_norm_(params,1);opt.step()
