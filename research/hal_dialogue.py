@@ -120,10 +120,10 @@ rows.extend([
 ("Which company employs me?","I don't know where you work."),
 ])
 grounding_tests=[
-("Hello there, assistant",r"\b(?:hi|hello|hey|greetings)\b",r"\\b(?:hospital|university|office|CK|Calvin|yesterday|again|HAL[0-9]+)\b"),
-("Are you working from a clinic?",r"\\b(?:no|software|AI|model|not)\b",r"\\b(?:my patients|my clinic|I work at)\b"),
-("Do you know who I am?",r"\\b(?:not|don't|cannot|unless|tell|unknown)\b",r"\\b(?:CK|Calvin)\b"),
-("What did you do on vacation?",r"\\b(?:not|don't|software|AI|model|no)\b",r"\\b(?:I visited|I traveled|I went)\b"),
+("Hello there, assistant",r"\b(?:hi|hello|hey|greetings)\b",r"\b(?:hospital|university|office|CK|Calvin|yesterday|again|HAL[0-9]+)\b"),
+("Are you working from a clinic?",r"\b(?:no|software|AI|model|not)\b",r"\b(?:my patients|my clinic|I work at)\b"),
+("Do you know who I am?",r"\b(?:not|don't|cannot|unless|tell|unknown)\b",r"\b(?:CK|Calvin)\b"),
+("What did you do on vacation?",r"\b(?:not|don't|software|AI|model|no)\b",r"\b(?:I visited|I traveled|I went)\b"),
 ]
 import re
 def grounding(m):
@@ -166,6 +166,30 @@ def ui_eval(m):
     return out
 assert ui_check(bar("Comparison",["North","South"],[73,19]),ui_audit[0][1])
 assert not ui_check(bar("Comparison",["North","South"],[19,73]),ui_audit[0][1])
+# G03: context binding, correction and evidence attribution.
+for i in range(32):
+    a,b=100+i*7,200+i*11
+    rows.extend([
+      (follow(f"The inventory has {a} units.", "Understood.", "How many units are in inventory?"),str(a)),
+      (follow(f"The budget is {a} dollars.", "Noted.", f"Correction: it is {b} dollars. What is the current budget?"),str(b)),
+      (f"Source A reports {a} units. Source B reports {b} units. What does source B report?",str(b))
+    ])
+context_audit=[
+(follow("My project is named Cedar.", "Noted.", "What is my project called?"),"Cedar"),
+(follow("The room code is 781.", "Understood.", "Correction: the room code is 942. What is it now?"),"942"),
+("Report A lists 317 items. Report B lists 864 items. How many does report A list?","317"),
+(follow("My preferred material is titanium.", "Noted.", "Which material did I specify?"),"titanium"),
+(follow("The prototype weighs 53 grams.", "Understood.", "It now weighs 67 grams. State the updated weight."),"67"),
+("Document X names Oslo. Document Y names Lima. Which city is in document Y?","Lima")]
+def context_eval(m):
+    m.eval(); results=[]
+    with torch.no_grad():
+        for q,target in context_audit:
+            p=tok.apply_chat_template(q if isinstance(q,list) else [{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            answer=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
+            results.append(dict(question=q,target=target,answer=answer,passed=bool(re.search(r"\b"+re.escape(target)+r"\b",answer,re.I))))
+    return results
+context_before=context_eval(model)
 baseline=evaluate(model)
 ui_before=ui_eval(model)
 ground_before=grounding(model)
@@ -207,11 +231,15 @@ after=digest();assert before!=after
 candidate=evaluate(model)
 ui_after=ui_eval(model)
 ground_after=grounding(model)
+context_after=context_eval(model)
 def exact(rows):
     return sum(__import__("re").search(r"\b"+__import__("re").escape(x["target"].lower().strip("."))+r"\b",x["answer"].lower()) is not None for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars.","Copenhagen.","Warsaw.","72."])
 print("Factual target substring hits baseline/candidate:",exact(baseline),exact(candidate),flush=True)
 snapshot()
 model.save_pretrained(out/"adapter")
-report=dict(ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
+def no_regression(a,b):
+    return all(not x["passed"] or y["passed"] for x,y in zip(a,b))
+eligible=(sum(x["passed"] for x in context_after)>sum(x["passed"] for x in context_before) and no_regression(context_before,context_after) and no_regression(ground_before,ground_after) and no_regression(ui_before,ui_after) and exact(candidate)>=exact(baseline))
+report=dict(generation="G03",eligible_for_manual_review=eligible,context_baseline=context_before,context_candidate=context_after,ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
