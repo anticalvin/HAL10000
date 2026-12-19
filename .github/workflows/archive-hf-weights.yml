@@ -57,3 +57,5 @@ jobs:
 # Retry after updated repository write authorization.
 
 # Diagnose authenticated account and token role.
+
+# Retry archival to the private junokira registry.
