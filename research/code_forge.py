@@ -116,18 +116,25 @@ for epoch in range(args.epochs):
         opt.zero_grad();loss=model(input_ids=ids,labels=labels).loss;loss.backward();torch.nn.utils.clip_grad_norm_(params,1);opt.step()
     result=evaluate(model);score=sum(x["passed"] for x in result)
     reports.append(dict(epoch=epoch+1,score=score,weights=digest(),results=result))
-    if score>best:
+    if score>best and all(not a["passed"] or b["passed"] for a,b in zip(baseline,result)):
         best=score;model.save_pretrained(out/"candidate")
     print(json.dumps(reports[-1]),flush=True)
     if best==len(selection_tests):break
 audit_candidate=None
+gate=None
 if (out/"candidate").exists():
     from peft import PeftModel
     model=PeftModel.from_pretrained(model.unload(),out/"candidate")
     tests=audit_tests
     audit_candidate=evaluate(model)
-    if sum(x["passed"] for x in audit_candidate)>=sum(x["passed"] for x in audit_baseline):
+    from forge_gate import evaluate as promotion_gate
+    selected=next(x["results"] for x in reports if x["score"]==best and all(not a["passed"] or b["passed"] for a,b in zip(baseline,x["results"])))
+    def outcomes(rows):
+        return {x["question"]:bool(x["passed"]) for x in rows}
+    gate=promotion_gate(outcomes(baseline),outcomes(selected),outcomes(audit_baseline),outcomes(audit_candidate))
+    print(json.dumps({"promotion_gate":gate}),flush=True)
+    if gate["eligible"]:
         model.merge_and_unload().save_pretrained(out/"merged",safe_serialization=True)
         tok.save_pretrained(out/"merged")
-report=dict(config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
+report=dict(gate=gate,config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
 (out/"report.json").write_text(json.dumps(report,indent=2))
