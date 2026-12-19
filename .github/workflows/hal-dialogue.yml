@@ -8,7 +8,7 @@ on:
 jobs:
   train:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,8 +16,9 @@ jobs:
           python-version: '3.11'
       - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install transformers==4.49.0 peft==0.14.0
+      - run: python -m py_compile research/hal_dialogue.py
       - run: python research/hal_dialogue.py
       - uses: actions/upload-artifact@v4
         with:
-          name: hal-dialogue-adapter
+          name: hal-core-g02-candidate
           path: dialogue-output/
