@@ -3,6 +3,9 @@ cli=argparse.ArgumentParser()
 cli.add_argument('--epochs',type=int,default=6)
 cli.add_argument('--lr',type=float,default=0.00005)
 cli.add_argument('--seed',type=int,default=42)
+cli.add_argument('--model',choices=['smol','qwen'],default='smol')
+cli.add_argument('--revision',default=None)
+cli.add_argument('--out',default='code-output')
 args=cli.parse_args()
 from pathlib import Path
 import torch
@@ -12,6 +15,10 @@ torch.set_num_threads(2)
 torch.manual_seed(args.seed)
 base="HuggingFaceTB/SmolLM2-135M-Instruct"
 rev="12fd25f77366fa6b3b4b768ec3050bf629380bac"
+if args.model=="qwen":
+    base="Qwen/Qwen2.5-Coder-0.5B-Instruct"
+    rev=args.revision or "main"
+elif args.revision: rev=args.revision
 tok=AutoTokenizer.from_pretrained(base,revision=rev)
 model=AutoModelForCausalLM.from_pretrained(base,revision=rev)
 rows=[]
@@ -85,7 +92,7 @@ def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p i
 before=digest()
 opt=torch.optim.AdamW(params,lr=args.lr)
 rng=random.Random(args.seed)
-out=Path("code-output");out.mkdir()
+out=Path(args.out);out.mkdir()
 reports=[]
 best=sum(x["passed"] for x in baseline)
 for epoch in range(args.epochs):
@@ -109,5 +116,8 @@ if (out/"candidate").exists():
     model=PeftModel.from_pretrained(model.unload(),out/"candidate")
     tests=audit_tests
     audit_candidate=evaluate(model)
+    if sum(x["passed"] for x in audit_candidate)>=sum(x["passed"] for x in audit_baseline):
+        model.merge_and_unload().save_pretrained(out/"merged",safe_serialization=True)
+        tok.save_pretrained(out/"merged")
 report=dict(config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
 (out/"report.json").write_text(json.dumps(report,indent=2))
