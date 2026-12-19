@@ -64,7 +64,7 @@ def evaluate(m):
     with torch.no_grad():
         for q,test in tests:
             p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
-            code=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=192,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
+            code=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=384,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
             if code.startswith("```"):
                 code=code.split("\n",1)[-1].split("```")[0]
             passed=run_checked(code,test)
@@ -137,6 +137,33 @@ audit_tests.extend([
 ("Implement function transpose(a) for rectangular matrices, including empty input.","JSON.stringify(transpose([[1,2,3],[4,5,6]]))==='[[1,4],[2,5],[3,6]]'&&transpose([]).length===0")
 ])
 assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
+# Core coding G04: varied instructions and compositional programs.
+for n in range(2,18):
+    rows.extend([
+        (f"Can you write JS that adds {n} to every number in an array? Name it addAll.",f"function addAll(a){{return a.map(x=>x+{n});}}"),
+        (f"Write a function keep(a) that keeps numbers greater than {n}.",f"function keep(a){{return a.filter(x=>x>{n});}}"),
+        (f"Create a JS function score(a) summing squares of numbers greater than {n}.",f"function score(a){{return a.filter(x=>x>{n}).reduce((s,x)=>s+x*x,0);}}")
+    ])
+rows.extend([
+("Write JS to group records by a property, function group(a,k).","function group(a,k){const m=new Map();for(const x of a){const v=x[k];if(!m.has(v))m.set(v,[]);m.get(v).push(x);}return m;}"),
+("Create a standalone HTML page with a canvas and a moving ball.","<!doctype html><html><body><canvas id='c' width='320' height='180'></canvas><script>const c=document.getElementById('c'),g=c.getContext('2d');let x=20,v=2;function frame(){g.clearRect(0,0,320,180);x+=v;if(x>=300||x<=20)v=-v;g.beginPath();g.arc(x,90,20,0,Math.PI*2);g.fill();requestAnimationFrame(frame)}frame()</script></body></html>"),
+("Write a JS function bfs(graph,start) returning reachable vertices in breadth-first order.","function bfs(graph,start){const q=[start],seen=new Set(q);for(let i=0;i<q.length;i++)for(const v of graph[q[i]]||[])if(!seen.has(v)){seen.add(v);q.push(v)}return q;}"),
+("Write a JS function debounce(fn,ms) delaying calls until quiet.","function debounce(fn,ms){let t;return function(...a){clearTimeout(t);t=setTimeout(()=>fn.apply(this,a),ms)}}")
+])
+selection_tests.extend([
+("Can you write a function called positives that removes zero and negative numbers from a list in JavaScript?","JSON.stringify(positives([-1,0,2,3]))==='[2,3]'"),
+("Write JS function initials(s) returning uppercase initials from whitespace separated words.","initials(' ada  lovelace ')==='AL'"),
+("Implement function mergeSorted(a,b) merging sorted numeric arrays.","JSON.stringify(mergeSorted([1,4],[2,3]))==='[1,2,3,4]'&&mergeSorted([],[]).length===0")
+])
+audit_tests.extend([
+("Write a JS function twiceAll(a) that doubles every element without modifying the input.","(()=>{const a=[-2,0,3];return JSON.stringify(twiceAll(a))==='[-4,0,6]'&&a[0]===-2})()"),
+("Can you make a function tally(s) returning the number of vowels in a string, case insensitive?","tally('AEiou xyz')===5&&tally('')===0"),
+("Implement function longestRun(a) returning the length of the longest consecutive run of equal values.","longestRun([1,1,2,2,2,1])===3&&longestRun([])===0"),
+("Implement function shortestPath(g,s,t) returning minimum edge count in an unweighted adjacency-list graph or -1 if unreachable.","shortestPath({a:['b','c'],b:['d'],c:[],d:[]},'a','d')===2&&shortestPath({a:[]},'a','b')===-1&&shortestPath({},'a','a')===0"),
+("Write function topo(g) returning a valid topological ordering of a directed acyclic graph, or null on a cycle.","(()=>{let a=topo({a:['c'],b:['c'],c:[]});return Array.isArray(a)&&new Set(a).size===3&&a.indexOf('a')<a.indexOf('c')&&a.indexOf('b')<a.indexOf('c')&&topo({a:['b'],b:['a']})===null})()"),
+("Implement function editDistance(a,b) computing Levenshtein distance.","editDistance('kitten','sitting')===3&&editDistance('','abc')===3&&editDistance('abc','abc')===0")
+])
+assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
 teacher_report=[]
 if args.teacher:
     teacher_id="Qwen/Qwen2.5-Coder-1.5B-Instruct"
@@ -190,6 +217,8 @@ for epoch in range(args.epochs):
         best=score;model.save_pretrained(out/"candidate")
     print(json.dumps(reports[-1]),flush=True)
     if best==len(selection_tests):break
+final_candidate=evaluate(model)
+model.save_pretrained(out/"experimental-final")
 audit_candidate=None
 gate=None
 if (out/"candidate").exists():
@@ -206,5 +235,5 @@ if (out/"candidate").exists():
     if gate["eligible"]:
         model.merge_and_unload().save_pretrained(out/"merged",safe_serialization=True)
         tok.save_pretrained(out/"merged")
-report=dict(teacher=teacher_report,gate=gate,config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
+report=dict(final_candidate=final_candidate,teacher=teacher_report,gate=gate,config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
 (out/"report.json").write_text(json.dumps(report,indent=2))
