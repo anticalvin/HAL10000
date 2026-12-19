@@ -1,0 +1,73 @@
+import json, random, hashlib, subprocess, tempfile
+from pathlib import Path
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from peft import LoraConfig, get_peft_model
+torch.set_num_threads(2)
+torch.manual_seed(42)
+base="HuggingFaceTB/SmolLM2-135M-Instruct"
+rev="12fd25f77366fa6b3b4b768ec3050bf629380bac"
+tok=AutoTokenizer.from_pretrained(base,revision=rev)
+model=AutoModelForCausalLM.from_pretrained(base,revision=rev)
+rows=[]
+for name,expr in [("double","x*2"),("triple","x*3"),("square","x*x"),("cube","x*x*x"),("increment","x+1"),("decrement","x-1"),("absolute","Math.abs(x)"),("round","Math.round(x)"),("floor","Math.floor(x)"),("ceil","Math.ceil(x)")]:
+    rows.append((f"Write a JavaScript function named {name} taking x that computes {name}. Return only code.",f"function {name}(x) {{ return {expr}; }}"))
+for n in range(2,14):
+    rows.append((f"Write JavaScript function scale(x) multiplying x by {n}. Return only code.",f"function scale(x) {{ return x * {n}; }}"))
+rows += [
+("Write JavaScript function sum(a) returning the sum of an array. Return only code.","function sum(a) { return a.reduce((s,x)=>s+x,0); }"),
+("Write JavaScript function reverse(s) reversing a string. Return only code.","function reverse(s) { return [...s].reverse().join(''); }"),
+("Write JavaScript function even(x) checking if x is even. Return only code.","function even(x) { return x % 2 === 0; }"),
+("Write JavaScript function maximum(a) returning the largest array value. Return only code.","function maximum(a) { return Math.max(...a); }"),
+("Write standalone HTML with a red heading Hello. Return only code.","<!doctype html><html><body><h1 style='color:red'>Hello</h1></body></html>"),
+("Write standalone HTML with a button incrementing a counter. Return only code.","<!doctype html><html><body><button id='b'>0</button><script>let n=0;document.getElementById('b').onclick=e=>e.target.textContent=++n;</script></body></html>")
+]
+tests=[
+("Write JavaScript function scale(x) multiplying x by 17. Return only code.","scale(3)===51 && scale(-2)===-34"),
+("Write JavaScript function total(a) returning the sum of an array. Return only code.","total([1,2,3])===6 && total([])===0"),
+("Write JavaScript function odd(x) checking whether x is odd. Return only code.","odd(3)===true && odd(4)===false"),
+("Write JavaScript function clamp(x) restricting x to 0 through 10. Return only code.","clamp(-2)===0 && clamp(5)===5 && clamp(12)===10"),
+("Write JavaScript function length(s) returning string length. Return only code.","length('abc')===3 && length('')===0"),
+("Write JavaScript function minimum(a) returning the smallest array value. Return only code.","minimum([3,-2,4])===-2")
+]
+# Generated code runs only in a fresh Node VM without host APIs, with time and memory limits.
+runner="""const vm=require('node:vm');const fs=require('node:fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));try{const c=vm.createContext(Object.create(null),{codeGeneration:{strings:false,wasm:false}});vm.runInContext(d.code,c,{timeout:200});const ok=vm.runInContext(d.test,c,{timeout:200});process.exit(ok===true?0:1)}catch{process.exit(1)}"""
+def evaluate(m):
+    m.eval();out=[]
+    with torch.no_grad():
+        for q,test in tests:
+            p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            code=tok.decode(m.generate(p,max_new_tokens=96,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
+            if code.startswith("```"):
+                code=code.split("\n",1)[-1].split("```")[0]
+            try:
+                passed=subprocess.run(["node","--max-old-space-size=64","-e",runner],input=json.dumps(dict(code=code,test=test)),text=True,timeout=3,capture_output=True).returncode==0
+            except subprocess.TimeoutExpired:passed=False
+            out.append(dict(question=q,code=code,passed=passed))
+    return out
+baseline=evaluate(model)
+model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
+params=[p for p in model.parameters() if p.requires_grad]
+def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
+before=digest()
+opt=torch.optim.AdamW(params,lr=0.0001)
+rng=random.Random(42)
+out=Path("code-output");out.mkdir()
+reports=[]
+best=sum(x["passed"] for x in baseline)
+for epoch in range(3):
+    rng.shuffle(rows);model.train()
+    for q,a in rows:
+        p=[{"role":"user","content":q}]
+        prefix=tok.apply_chat_template(p,add_generation_prompt=True,return_tensors="pt")
+        ids=tok.apply_chat_template(p+[{"role":"assistant","content":a}],return_tensors="pt")
+        assert torch.equal(ids[:,:prefix.shape[1]],prefix)
+        labels=ids.clone();labels[:,:prefix.shape[1]]=-100
+        opt.zero_grad();loss=model(input_ids=ids,labels=labels).loss;loss.backward();torch.nn.utils.clip_grad_norm_(params,1);opt.step()
+    result=evaluate(model);score=sum(x["passed"] for x in result)
+    reports.append(dict(epoch=epoch+1,score=score,weights=digest(),results=result))
+    if score>best:
+        best=score;model.save_pretrained(out/"candidate")
+    print(json.dumps(reports[-1]),flush=True)
+report=dict(base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
+(out/"report.json").write_text(json.dumps(report,indent=2))
