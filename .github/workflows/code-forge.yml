@@ -1,0 +1,28 @@
+name: HAL Code Forge
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - research/code_forge.py
+      - .github/workflows/code-forge.yml
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.49.0 peft==0.14.0
+      - run: python research/code_forge.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hal-code-forge
+          path: code-output/
