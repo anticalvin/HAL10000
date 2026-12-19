@@ -14,7 +14,7 @@ jobs:
       matrix:
         model: [smol, qwen]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,7 +25,9 @@ jobs:
           node-version: '22'
       - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install transformers==4.49.0 peft==0.14.0
-      - run: python research/code_forge.py --model ${{ matrix.model }} --epochs 3
+      - run: python -m py_compile research/code_forge.py
+      - run: docker pull node:22-alpine
+      - run: python research/code_forge.py --model ${{ matrix.model }} --epochs 3 --teacher
       - name: Convert audited checkpoint
         if: ${{ hashFiles('code-output/merged/config.json') != '' }}
         run: |
