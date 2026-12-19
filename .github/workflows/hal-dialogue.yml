@@ -1,6 +1,16 @@
 name: HAL dialogue forge
 on:
   workflow_dispatch:
+    inputs:
+      learning_rate:
+        description: Adapter learning rate
+        default: '0.00003'
+      epochs:
+        description: Training epochs
+        default: '3'
+      probe_interval:
+        description: Updates between output probes
+        default: '40'
   push:
     paths:
       - research/hal_dialogue.py
@@ -18,7 +28,12 @@ jobs:
       - run: pip install transformers==4.49.0 peft==0.14.0
       - run: python -m py_compile research/hal_dialogue.py
       - run: python research/hal_dialogue.py
+        env:
+          HAL_LR: ${{ inputs.learning_rate || '0.00003' }}
+          HAL_EPOCHS: ${{ inputs.epochs || '3' }}
+          HAL_PROBE_INTERVAL: ${{ inputs.probe_interval || '40' }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: hal-core-g02-candidate
           path: dialogue-output/
