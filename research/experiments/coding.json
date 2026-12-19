@@ -1,0 +1,14 @@
+{
+  "goal": "coding",
+  "models": [
+    "smol"
+  ],
+  "learning_rates": [
+    0.00003,
+    0.00005
+  ],
+  "seeds": [
+    42
+  ],
+  "epochs": 3
+}
