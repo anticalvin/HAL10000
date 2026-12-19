@@ -6,6 +6,7 @@ cli.add_argument('--seed',type=int,default=42)
 cli.add_argument('--model',choices=['smol','qwen'],default='smol')
 cli.add_argument('--revision',default=None)
 cli.add_argument('--out',default='code-output')
+cli.add_argument('--teacher',action='store_true')
 args=cli.parse_args()
 from pathlib import Path
 import torch
@@ -19,6 +20,9 @@ if args.model=="qwen":
     base="Qwen/Qwen2.5-Coder-0.5B-Instruct"
     rev=args.revision or "main"
 elif args.revision: rev=args.revision
+# Teacher-generated examples are accepted only after executable checks.
+from huggingface_hub import HfApi
+rev=HfApi().model_info(base,revision=rev).sha
 tok=AutoTokenizer.from_pretrained(base,revision=rev)
 model=AutoModelForCausalLM.from_pretrained(base,revision=rev)
 rows=[]
@@ -51,6 +55,10 @@ tests=[
 ]
 # Generated code runs only in a fresh Node VM without host APIs, with time and memory limits.
 runner="""const vm=require('node:vm');const fs=require('node:fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));try{const c=vm.createContext(Object.create(null),{codeGeneration:{strings:false,wasm:false}});vm.runInContext(d.code,c,{timeout:200});const ok=vm.runInContext(d.test,c,{timeout:200});process.exit(ok===true?0:1)}catch{process.exit(1)}"""
+def run_checked(code,test):
+    try:
+        return subprocess.run(["docker","run","--rm","-i","--network=none","--read-only","--cap-drop=ALL","--security-opt=no-new-privileges","--memory=128m","--pids-limit=32","--user=65534:65534","node:22-alpine","node","--max-old-space-size=64","-e",runner],input=json.dumps(dict(code=code,test=test)),text=True,timeout=15,capture_output=True).returncode==0
+    except subprocess.TimeoutExpired:return False
 def evaluate(m):
     m.eval();out=[]
     with torch.no_grad():
@@ -59,9 +67,7 @@ def evaluate(m):
             code=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=192,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
             if code.startswith("```"):
                 code=code.split("\n",1)[-1].split("```")[0]
-            try:
-                passed=subprocess.run(["node","--max-old-space-size=64","-e",runner],input=json.dumps(dict(code=code,test=test)),text=True,timeout=3,capture_output=True).returncode==0
-            except subprocess.TimeoutExpired:passed=False
+            passed=run_checked(code,test)
             out.append(dict(question=q,code=code,passed=passed))
     return out
 tests.extend([
@@ -131,6 +137,31 @@ audit_tests.extend([
 ("Implement function transpose(a) for rectangular matrices, including empty input.","JSON.stringify(transpose([[1,2,3],[4,5,6]]))==='[[1,4],[2,5],[3,6]]'&&transpose([]).length===0")
 ])
 assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
+teacher_report=[]
+if args.teacher:
+    teacher_id="Qwen/Qwen2.5-Coder-1.5B-Instruct"
+    teacher_rev=HfApi().model_info(teacher_id).sha
+    tt=AutoTokenizer.from_pretrained(teacher_id,revision=teacher_rev)
+    tm=AutoModelForCausalLM.from_pretrained(teacher_id,revision=teacher_rev).eval()
+    tasks=[
+        ("Implement function zip(a,b) pairing elements until the shorter array ends.", "JSON.stringify(zip([1,2],[3]))==='[[1,3]]'&&zip([],[]).length===0"),
+        ("Implement function range(n) returning integers from zero up to but excluding n.", "JSON.stringify(range(4))==='[0,1,2,3]'&&range(0).length===0"),
+        ("Implement function compact(a) removing only null and undefined.", "JSON.stringify(compact([0,false,null,undefined,2]))==='[0,false,2]'"),
+        ("Implement function difference(a,b) returning items in a absent from b, preserving order.", "JSON.stringify(difference([3,1,3,2],[1]))==='[3,3,2]'"),
+        ("Implement function isLeap(y) using Gregorian leap year rules.", "isLeap(2000)&&!isLeap(1900)&&isLeap(2024)&&!isLeap(2023)"),
+        ("Repair function last(a){return a[a.length]} to return the final element.", "last([1,2])===2&&last([])===undefined"),
+        ("Implement function sumBy(a,k) summing numeric property k in objects.", "sumBy([{v:2},{v:3}],'v')===5&&sumBy([],'v')===0"),
+        ("Implement function take(a,n) returning up to n items, with negative n treated as zero.", "JSON.stringify(take([1,2],1))==='[1]'&&take([1],-1).length===0"),
+    ]
+    for q,test in tasks:
+        ids=tt.apply_chat_template([{"role":"user","content":q+" Return only JavaScript code."}],add_generation_prompt=True,return_tensors="pt")
+        with torch.no_grad():
+            code=tt.decode(tm.generate(ids,attention_mask=torch.ones_like(ids),max_new_tokens=192,do_sample=False,pad_token_id=tt.eos_token_id)[0,ids.shape[1]:],skip_special_tokens=True).strip()
+        if code.startswith("```"):code=code.split("\n",1)[-1].split("```")[0]
+        passed=run_checked(code,test)
+        teacher_report.append(dict(question=q,code=code,passed=passed,revision=teacher_rev))
+        if passed:rows.append((q,code))
+    del tm,tt
 baseline=evaluate(model)
 tests=audit_tests
 audit_baseline=evaluate(model)
@@ -175,5 +206,5 @@ if (out/"candidate").exists():
     if gate["eligible"]:
         model.merge_and_unload().save_pretrained(out/"merged",safe_serialization=True)
         tok.save_pretrained(out/"merged")
-report=dict(gate=gate,config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
+report=dict(teacher=teacher_report,gate=gate,config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
 (out/"report.json").write_text(json.dumps(report,indent=2))
