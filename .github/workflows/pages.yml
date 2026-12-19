@@ -24,6 +24,10 @@ jobs:
           cp index.html laboratory.html creative.html n0ise-vector.js site/
           mkdir -p site/knowledge
           cp knowledge/hal.json site/knowledge/hal.json
+          rustup target add wasm32-unknown-unknown
+          rustc --test compute/kernels.rs -o /tmp/hal-kernel-tests
+          /tmp/hal-kernel-tests
+          rustc --target wasm32-unknown-unknown --crate-type cdylib -C opt-level=3 -C lto -C panic=abort compute/kernels.rs -o site/hal-compute.wasm
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
