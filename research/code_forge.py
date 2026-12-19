@@ -113,11 +113,29 @@ audit_tests.extend([
 ("Write function balanced(s) checking balanced round parentheses. Return only code.","balanced('(())')===true&&balanced(')(')===false&&balanced('(()')===false")
 ])
 assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
+# Additional compositional curriculum; audit tasks remain separate.
+for n in range(2,18):
+    rows.append((f"Implement JS function divisibleBy{n}(x) returning a boolean.",f"function divisibleBy{n}(x){{return x%{n}===0;}}"))
+    rows.append((f"Implement JS function restrict{n}(x) clamping to {-n} through {n}.",f"function restrict{n}(x){{return Math.max({-n},Math.min({n},x));}}"))
+rows.extend([
+("Implement function histogram(a) returning counts in a Map.","function histogram(a){const m=new Map();for(const x of a)m.set(x,(m.get(x)||0)+1);return m;}"),
+("Implement function runningMax(a) returning each prefix maximum.","function runningMax(a){let m=-Infinity;return a.map(x=>m=Math.max(m,x));}"),
+("Implement function power(base,n) for nonnegative integer n using a loop.","function power(base,n){let r=1;while(n-->0)r*=base;return r;}"),
+("Implement function partition(a,p) returning matching and nonmatching arrays.","function partition(a,p){return [a.filter(p),a.filter(x=>!p(x))];}"),
+("Implement function normalizeIndex(i,n) for positive n and negative indices.","function normalizeIndex(i,n){return ((i%n)+n)%n;}"),
+("Implement function pairs(a) returning adjacent pairs.","function pairs(a){return a.slice(1).map((x,i)=>[a[i],x]);}")
+])
+audit_tests.extend([
+("Implement function median(a) for nonempty numeric arrays without mutation.","(()=>{let a=[9,1,4,2];return median(a)===3&&median([7])===7&&a[0]===9})()"),
+("Implement function lowerBound(a,x) returning first index with value >= x or array length.","lowerBound([1,3,3,8],3)===1&&lowerBound([1,3],9)===2&&lowerBound([],2)===0"),
+("Implement function transpose(a) for rectangular matrices, including empty input.","JSON.stringify(transpose([[1,2,3],[4,5,6]]))==='[[1,4],[2,5],[3,6]]'&&transpose([]).length===0")
+])
+assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
 baseline=evaluate(model)
 tests=audit_tests
 audit_baseline=evaluate(model)
 tests=selection_tests
-model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
+model=get_peft_model(model,LoraConfig(r=16,lora_alpha=32,target_modules=["q_proj","k_proj","v_proj","o_proj","gate_proj","up_proj","down_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
