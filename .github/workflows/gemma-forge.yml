@@ -1,0 +1,41 @@
+name: Gemma Neural Forge
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - research/gemma_forge.py
+      - .github/workflows/gemma-forge.yml
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: smol
+            model: HuggingFaceTB/SmolLM2-135M-Instruct
+            revision: 12fd25f77366fa6b3b4b768ec3050bf629380bac
+          - name: gemma
+            model: google/gemma-3-270m-it
+            revision: main
+    env:
+      HAL_BASE: ${{ matrix.model }}
+      HAL_REV: ${{ matrix.revision }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.56.2 peft==0.17.1
+      - run: python research/gemma_forge.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gemma-forge-${{ matrix.name }}
+          path: vir-output/
+          retention-days: 30
