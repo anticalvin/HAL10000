@@ -56,7 +56,7 @@ def evaluate(m):
     with torch.no_grad():
         for q,test in tests:
             p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
-            code=tok.decode(m.generate(p,max_new_tokens=96,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
+            code=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=192,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
             if code.startswith("```"):
                 code=code.split("\n",1)[-1].split("```")[0]
             try:
@@ -92,6 +92,27 @@ rows.extend([
 ("Implement JS function magnitude(a,b) for Euclidean vector length.","function magnitude(a,b){return Math.hypot(a,b);}"),
 ("Implement JS function smallest(values) finding the minimum.","function smallest(values){return Math.min(...values);}")
 ])
+rows.extend([
+("Implement function frequency(items) returning a Map of item counts.","function frequency(items){const m=new Map();for(const x of items)m.set(x,(m.get(x)||0)+1);return m;}"),
+("Implement function binarySearch(a,x) returning index or -1 in sorted numeric array.","function binarySearch(a,x){let l=0,r=a.length-1;while(l<=r){let m=Math.floor((l+r)/2);if(a[m]===x)return m;if(a[m]<x)l=m+1;else r=m-1;}return -1;}"),
+("Implement function chunks(a,n) splitting an array into groups; reject nonpositive n.","function chunks(a,n){if(!Number.isInteger(n)||n<=0)throw new RangeError();const out=[];for(let i=0;i<a.length;i+=n)out.push(a.slice(i,i+n));return out;}"),
+("Implement function palindrome(s) ignoring case.","function palindrome(s){s=s.toLowerCase();return s===[...s].reverse().join('');}"),
+("Implement function flatten(a) recursively flattening nested arrays.","function flatten(a){return a.flat(Infinity);}"),
+("Implement function gcd(a,b) for integer greatest common divisor.","function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b)[a,b]=[b,a%b];return a;}"),
+("Fix numeric sorting: function order(a){return a.sort()} without mutation.","function order(a){return [...a].sort((x,y)=>x-y);}"),
+("Implement function mean(a) returning null for empty input.","function mean(a){return a.length?a.reduce((s,x)=>s+x,0)/a.length:null;}"),
+("Implement function intersection(a,b) returning distinct shared values.","function intersection(a,b){const s=new Set(b);return [...new Set(a.filter(x=>s.has(x)))];}"),
+("Implement function escapeHTML(s) escaping ampersands and angle brackets.","function escapeHTML(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}")
+])
+selection_tests.extend([
+("Write function factorial(n) for nonnegative integers. Return only code.","factorial(0)===1&&factorial(5)===120"),
+("Write function prefixSums(a) returning cumulative sums. Return only code.","JSON.stringify(prefixSums([2,-1,4]))==='[2,1,5]'&&prefixSums([]).length===0")
+])
+audit_tests.extend([
+("Write function rotate(a,k) rotating an array right by k without mutation. Return only code.","JSON.stringify(rotate([1,2,3],1))==='[3,1,2]'&&rotate([],2).length===0"),
+("Write function balanced(s) checking balanced round parentheses. Return only code.","balanced('(())')===true&&balanced(')(')===false&&balanced('(()')===false")
+])
+assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
 baseline=evaluate(model)
 tests=audit_tests
 audit_baseline=evaluate(model)
