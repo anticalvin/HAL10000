@@ -1,0 +1,42 @@
+name: Neural Forge experiments
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: JSON experiment configuration
+        required: true
+        default: '{"goal":"coding","models":["smol"],"learning_rates":[0.00003,0.00005],"seeds":[42],"epochs":3}'
+  push:
+    paths:
+      - research/experiments/coding.json
+      - .github/workflows/forge-experiment.yml
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate experiment
+        env:
+          CONFIG: ${{ inputs.config }}
+        run: |
+          if [ -n "$CONFIG" ]; then printf '%s' "$CONFIG" > experiment.json; else cp research/experiments/coding.json experiment.json; fi
+          python research/forge_experiment.py experiment.json --dry-run
+          python research/forge_gate.py
+      - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.49.0 peft==0.14.0
+      - run: python research/forge_experiment.py experiment.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forge-experiment-results
+          path: forge-experiments/
+          retention-days: 30
