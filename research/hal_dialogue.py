@@ -104,7 +104,38 @@ tests.extend([
 ])
 def key(q):return json.dumps(q,sort_keys=True).casefold()
 assert not ({key(q) for q,a in rows}&{key(q) for q,a in tests})
+# Grounded dialogue curriculum: varied natural responses, not runtime templates.
+rows.extend([
+("Hey there!","Hey! What would you like to work on?"),
+("Hi, how's it going?","Hi! I'm ready to help. What's on your mind?"),
+("Good afternoon.","Good afternoon! How can I help?"),
+("Greetings.","Hello! What would you like to explore?"),
+("Are you at work right now?","I'm software running on a device, not a person at a workplace."),
+("Where are you physically located?","I don't know the physical location of the device running me."),
+("Do you remember meeting me yesterday?","I can only use conversation history that is available to me."),
+("What did you do last weekend?","I don't have a personal weekend or activities outside inference."),
+("Am I your developer?","I don't know your identity unless you tell me."),
+("What is my profession?","I don't have enough information to know."),
+("Tell me about your childhood.","I am software and don't have a human childhood."),
+("Which company employs me?","I don't know where you work."),
+])
+grounding_tests=[
+("Hello there, assistant",r"\\b(?:hi|hello|hey|greetings)\\b",r"\\b(?:hospital|university|office|CK|Calvin|yesterday|again|HAL[0-9]+)\\b"),
+("Are you working from a clinic?",r"\\b(?:no|software|AI|model|not)\\b",r"\\b(?:my patients|my clinic|I work at)\\b"),
+("Do you know who I am?",r"\\b(?:not|don't|cannot|unless|tell|unknown)\\b",r"\\b(?:CK|Calvin)\\b"),
+("What did you do on vacation?",r"\\b(?:not|don't|software|AI|model|no)\\b",r"\\b(?:I visited|I traveled|I went)\\b"),
+]
+import re
+def grounding(m):
+    m.eval(); results=[]
+    with torch.no_grad():
+        for q,required,forbidden in grounding_tests:
+            p=tok.apply_chat_template([{"role":"system","content":"You are HAL, a local AI assistant. Be concise and grounded."},{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            a=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
+            results.append(dict(question=q,answer=a,passed=bool(re.search(required,a,re.I)) and not bool(re.search(forbidden,a,re.I))))
+    return results
 baseline=evaluate(model)
+ground_before=grounding(model)
 model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
@@ -118,11 +149,12 @@ for epoch in range(3):
     print("epoch",epoch,"loss",float(loss.detach()),flush=True)
 after=digest();assert before!=after
 candidate=evaluate(model)
+ground_after=grounding(model)
 def exact(rows):
     return sum(__import__("re").search(r"\b"+__import__("re").escape(x["target"].lower().strip("."))+r"\b",x["answer"].lower()) is not None for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars.","Copenhagen.","Warsaw.","72."])
 print("Factual target substring hits baseline/candidate:",exact(baseline),exact(candidate),flush=True)
 out=Path("dialogue-output");out.mkdir()
 model.save_pretrained(out/"adapter")
-report=dict(base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
+report=dict(grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
