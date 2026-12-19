@@ -1,4 +1,4 @@
-import json, hashlib, random
+import json, hashlib, random, os, time
 from pathlib import Path
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
@@ -120,10 +120,10 @@ rows.extend([
 ("Which company employs me?","I don't know where you work."),
 ])
 grounding_tests=[
-("Hello there, assistant",r"\\b(?:hi|hello|hey|greetings)\\b",r"\\b(?:hospital|university|office|CK|Calvin|yesterday|again|HAL[0-9]+)\\b"),
-("Are you working from a clinic?",r"\\b(?:no|software|AI|model|not)\\b",r"\\b(?:my patients|my clinic|I work at)\\b"),
-("Do you know who I am?",r"\\b(?:not|don't|cannot|unless|tell|unknown)\\b",r"\\b(?:CK|Calvin)\\b"),
-("What did you do on vacation?",r"\\b(?:not|don't|software|AI|model|no)\\b",r"\\b(?:I visited|I traveled|I went)\\b"),
+("Hello there, assistant",r"\b(?:hi|hello|hey|greetings)\b",r"\\b(?:hospital|university|office|CK|Calvin|yesterday|again|HAL[0-9]+)\b"),
+("Are you working from a clinic?",r"\\b(?:no|software|AI|model|not)\b",r"\\b(?:my patients|my clinic|I work at)\b"),
+("Do you know who I am?",r"\\b(?:not|don't|cannot|unless|tell|unknown)\b",r"\\b(?:CK|Calvin)\b"),
+("What did you do on vacation?",r"\\b(?:not|don't|software|AI|model|no)\b",r"\\b(?:I visited|I traveled|I went)\b"),
 ]
 import re
 def grounding(m):
@@ -173,12 +173,35 @@ model=get_peft_model(model,LoraConfig(r=16,lora_alpha=32,target_modules=["q_proj
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
-opt=torch.optim.AdamW(params,lr=0.00003)
+lr=float(os.getenv("HAL_LR","0.00003"))
+epochs=int(os.getenv("HAL_EPOCHS","3"))
+interval=int(os.getenv("HAL_PROBE_INTERVAL","40"))
+assert 0<lr<=0.001 and 1<=epochs<=12 and interval>=1
+out=Path("dialogue-output");out.mkdir(exist_ok=True)
+opt=torch.optim.AdamW(params,lr=lr)
+step=0
+probes=[ "Hi HAL, how are you?", "Where do you work?", "Show a bar chart: Apples 4, Pears 9.", "Write JavaScript function square(x) returning x squared." ]
+def snapshot():
+    model.eval(); answers=[]
+    with torch.no_grad():
+        for q in probes:
+            p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            start=time.monotonic()
+            a=tok.decode(model.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=100,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
+            answers.append(dict(prompt=q,answer=a,seconds=time.monotonic()-start))
+    record=dict(step=step,weights=digest(),answers=answers)
+    with (out/"probes.jsonl").open("a") as log:log.write(json.dumps(record)+"\n")
+    print(json.dumps(record),flush=True)
+    model.train()
+snapshot()
 rng=random.Random(42)
-for epoch in range(3):
+for epoch in range(epochs):
     rng.shuffle(rows);model.train()
     for q,a in rows:
         ids,labels=inputs(q,a);opt.zero_grad();loss=model(input_ids=ids,labels=labels).loss;loss.backward();torch.nn.utils.clip_grad_norm_(params,1);opt.step()
+        step+=1
+        if step%interval==0:snapshot()
+    model.save_pretrained(out/f"checkpoint-{epoch+1}")
     print("epoch",epoch,"loss",float(loss.detach()),flush=True)
 after=digest();assert before!=after
 candidate=evaluate(model)
@@ -187,7 +210,7 @@ ground_after=grounding(model)
 def exact(rows):
     return sum(__import__("re").search(r"\b"+__import__("re").escape(x["target"].lower().strip("."))+r"\b",x["answer"].lower()) is not None for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars.","Copenhagen.","Warsaw.","72."])
 print("Factual target substring hits baseline/candidate:",exact(baseline),exact(candidate),flush=True)
-out=Path("dialogue-output");out.mkdir()
+snapshot()
 model.save_pretrained(out/"adapter")
 report=dict(ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
