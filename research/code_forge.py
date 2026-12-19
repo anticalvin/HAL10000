@@ -22,6 +22,13 @@ rows += [
 ("Write standalone HTML with a red heading Hello. Return only code.","<!doctype html><html><body><h1 style='color:red'>Hello</h1></body></html>"),
 ("Write standalone HTML with a button incrementing a counter. Return only code.","<!doctype html><html><body><button id='b'>0</button><script>let n=0;document.getElementById('b').onclick=e=>e.target.textContent=++n;</script></body></html>")
 ]
+for name,expr in [("isNegative","x<0"),("isPositive","x>0"),("isMultipleOfThree","x%3===0"),("isNotZero","x!==0"),("bounded","Math.max(-5,Math.min(5,x))"),("smallest","Math.min(...x)"),("largest","Math.max(...x)")]:
+    rows.append((f"Write JavaScript function {name}(x) that computes {name}. Return only code.",f"function {name}(x) {{ return {expr}; }}"))
+rows.extend([
+("Repair function isOdd(x) { return x % 2 === 0; } because 3 should return true. Return only code.","function isOdd(x) { return x % 2 !== 0; }"),
+("Repair function low(a) { return a.length; } to return the smallest value. Return only code.","function low(a) { return Math.min(...a); }"),
+("Write function limit(x) restricting x to 1 through 9. Return only code.","function limit(x) { return Math.max(1,Math.min(9,x)); }")
+])
 tests=[
 ("Write JavaScript function scale(x) multiplying x by 17. Return only code.","scale(3)===51 && scale(-2)===-34"),
 ("Write JavaScript function total(a) returning the sum of an array. Return only code.","total([1,2,3])===6 && total([])===0"),
@@ -45,17 +52,27 @@ def evaluate(m):
             except subprocess.TimeoutExpired:passed=False
             out.append(dict(question=q,code=code,passed=passed))
     return out
+selection_tests=tests
+audit_tests=[
+("Write JavaScript function divisible(x) checking whether x is divisible by 7. Return only code.","divisible(14)===true && divisible(15)===false"),
+("Write JavaScript function first(a) returning the first array item. Return only code.","first([9,2])===9"),
+("Write JavaScript function bound(x) restricting x to -3 through 3. Return only code.","bound(-8)===-3 && bound(0)===0 && bound(9)===3"),
+("Write JavaScript function count(s) returning string length. Return only code.","count('abcd')===4 && count('')===0")
+]
 baseline=evaluate(model)
+tests=audit_tests
+audit_baseline=evaluate(model)
+tests=selection_tests
 model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
-opt=torch.optim.AdamW(params,lr=0.0001)
+opt=torch.optim.AdamW(params,lr=0.00005)
 rng=random.Random(42)
 out=Path("code-output");out.mkdir()
 reports=[]
 best=sum(x["passed"] for x in baseline)
-for epoch in range(3):
+for epoch in range(4):
     rng.shuffle(rows);model.train()
     for q,a in rows:
         p=[{"role":"user","content":q}]
@@ -69,5 +86,11 @@ for epoch in range(3):
     if score>best:
         best=score;model.save_pretrained(out/"candidate")
     print(json.dumps(reports[-1]),flush=True)
-report=dict(base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
+audit_candidate=None
+if (out/"candidate").exists():
+    from peft import PeftModel
+    model=PeftModel.from_pretrained(model.unload(),out/"candidate")
+    tests=audit_tests
+    audit_candidate=evaluate(model)
+report=dict(audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
 (out/"report.json").write_text(json.dumps(report,indent=2))
