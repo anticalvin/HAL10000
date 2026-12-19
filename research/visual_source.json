@@ -1,0 +1,13 @@
+{
+  "baseline": "utkucoban/NanoDiffuser",
+  "revision": "1ddd730293a25d47a4393a372c21c18f00c16dfa",
+  "source_candidate": "IDKiro/sdxs-512-dreamshaper",
+  "source_evidence": "https://huggingface.co/utkucoban/NanoDiffuser-iOS",
+  "status": "source lineage identified; exact browser checkpoint parity unverified",
+  "experiments": [
+    "compare source fp16 and browser mixed precision",
+    "evaluate native one-step scheduler",
+    "train distillation-compatible adapter only after baseline parity"
+  ],
+  "promotion": "independent paired image audit and mobile acceptance required"
+}
