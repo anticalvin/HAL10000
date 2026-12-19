@@ -10,6 +10,7 @@ ARTIFACT_DIRS = {
     "hal-code-forge-qwen": "coding/qwen",
     "hal-code-forge-smol": "coding/smollm2",
     "hal-core-g02-candidate": "dialogue/core-g02",
+    "hal-core-g03-candidate": "dialogue/core-g03",
 }
 name = os.environ["SOURCE_ARTIFACT"]
 if name not in ARTIFACT_DIRS:
