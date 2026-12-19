@@ -53,3 +53,5 @@ jobs:
           python research/archive_weights_hf.py
 
 # Retry archival against the existing private registry.
+
+# Retry after updated repository write authorization.
