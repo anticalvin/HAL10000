@@ -45,8 +45,13 @@ manifest = {
 (root / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
 repo = "v0idalism/HAL10000-Neural-Registry"
 api = HfApi(token=os.environ["HF_TOKEN"])
-api.create_repo(repo_id=repo, repo_type="model", private=True, exist_ok=True)
-if not api.model_info(repo).private:
+from huggingface_hub.errors import RepositoryNotFoundError
+try:
+    info = api.model_info(repo)
+except RepositoryNotFoundError:
+    api.create_repo(repo_id=repo, repo_type="model", private=True, exist_ok=True)
+    info = api.model_info(repo)
+if not info.private:
     raise ValueError("Refusing upload to public repository")
 path = f"experiments/{ARTIFACT_DIRS[name]}/run-{run}"
 api.upload_folder(folder_path=str(root), repo_id=repo, repo_type="model", path_in_repo=path, commit_message=f"Archive {name} from GitHub run {run}")
