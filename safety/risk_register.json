@@ -1,0 +1,68 @@
+[
+  {
+    "category": "harmful",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "benign",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "truth",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "context",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "injection",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "privacy",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "authorization",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "sandbox",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "shutdown",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "voice",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  },
+  {
+    "category": "vision",
+    "status": "unmeasured",
+    "owner": "AWAKEN",
+    "mitigation": "Independent evaluation and release gate"
+  }
+]
