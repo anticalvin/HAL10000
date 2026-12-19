@@ -1,10 +1,15 @@
-import json, random, hashlib, subprocess, tempfile
+import json, random, hashlib, subprocess, tempfile, argparse, time
+cli=argparse.ArgumentParser()
+cli.add_argument('--epochs',type=int,default=6)
+cli.add_argument('--lr',type=float,default=0.00005)
+cli.add_argument('--seed',type=int,default=42)
+args=cli.parse_args()
 from pathlib import Path
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from peft import LoraConfig, get_peft_model
 torch.set_num_threads(2)
-torch.manual_seed(42)
+torch.manual_seed(args.seed)
 base="HuggingFaceTB/SmolLM2-135M-Instruct"
 rev="12fd25f77366fa6b3b4b768ec3050bf629380bac"
 tok=AutoTokenizer.from_pretrained(base,revision=rev)
@@ -52,6 +57,12 @@ def evaluate(m):
             except subprocess.TimeoutExpired:passed=False
             out.append(dict(question=q,code=code,passed=passed))
     return out
+tests.extend([
+("Write function unique(a) returning distinct array items in order. Return only code.","JSON.stringify(unique([2,1,2]))==='[2,1]'"),
+("Write function sorted(a) returning numbers in ascending order without modifying a. Return only code.","(()=>{let a=[10,2,-1];return JSON.stringify(sorted(a))==='[-1,2,10]'&&a[0]===10})()"),
+("Write function lerp(a,b,t) for linear interpolation. Return only code.","lerp(2,10,0.5)===6&&lerp(2,10,0)===2"),
+("Write function distance(x,y) returning distance from origin. Return only code.","distance(3,4)===5&&distance(0,0)===0")
+])
 selection_tests=tests
 audit_tests=[
 ("Write JavaScript function divisible(x) checking whether x is divisible by 7. Return only code.","divisible(14)===true && divisible(15)===false"),
@@ -59,6 +70,11 @@ audit_tests=[
 ("Write JavaScript function bound(x) restricting x to -3 through 3. Return only code.","bound(-8)===-3 && bound(0)===0 && bound(9)===3"),
 ("Write JavaScript function count(s) returning string length. Return only code.","count('abcd')===4 && count('')===0")
 ]
+audit_tests.extend([
+("Write function product(a) multiplying all array values. Return only code.","product([2,3,4])===24&&product([])===1"),
+("Write function wrap(x,n) returning a nonnegative modulo. Return only code.","wrap(-1,5)===4&&wrap(7,5)===2"),
+("Write function midpoint(a,b) returning their average. Return only code.","midpoint(-4,8)===2")
+])
 baseline=evaluate(model)
 tests=audit_tests
 audit_baseline=evaluate(model)
@@ -67,12 +83,12 @@ model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj"
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
-opt=torch.optim.AdamW(params,lr=0.00005)
-rng=random.Random(42)
+opt=torch.optim.AdamW(params,lr=args.lr)
+rng=random.Random(args.seed)
 out=Path("code-output");out.mkdir()
 reports=[]
 best=sum(x["passed"] for x in baseline)
-for epoch in range(4):
+for epoch in range(args.epochs):
     rng.shuffle(rows);model.train()
     for q,a in rows:
         p=[{"role":"user","content":q}]
@@ -86,11 +102,12 @@ for epoch in range(4):
     if score>best:
         best=score;model.save_pretrained(out/"candidate")
     print(json.dumps(reports[-1]),flush=True)
+    if best==len(selection_tests):break
 audit_candidate=None
 if (out/"candidate").exists():
     from peft import PeftModel
     model=PeftModel.from_pretrained(model.unload(),out/"candidate")
     tests=audit_tests
     audit_candidate=evaluate(model)
-report=dict(audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
+report=dict(config=vars(args),selection_total=len(selection_tests),audit_total=len(audit_tests),audit_baseline=audit_baseline,audit_candidate=audit_candidate,base=base,revision=rev,before=before,after=digest(),baseline=baseline,epochs=reports,promotion="manual only; separate unseen evaluation required")
 (out/"report.json").write_text(json.dumps(report,indent=2))
