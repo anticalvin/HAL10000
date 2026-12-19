@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "seeds": [
+    42,
+    137,
+    2026
+  ],
+  "resolution": 512,
+  "cases": [
+    {
+      "id": "photo",
+      "prompt": "A weathered camera on a walnut desk, soft window light, realistic metal and leather textures"
+    },
+    {
+      "id": "portrait",
+      "prompt": "Photographic portrait of an adult woman outdoors, natural skin texture, overcast daylight"
+    },
+    {
+      "id": "architecture",
+      "prompt": "Minimal concrete coastal house, ocean horizon, architectural photography"
+    },
+    {
+      "id": "product",
+      "prompt": "Black anodized aluminum portable computer, studio product photography, precise machining"
+    },
+    {
+      "id": "design",
+      "prompt": "Minimal industrial robot concept, white background, coherent mechanical joints"
+    },
+    {
+      "id": "composition",
+      "prompt": "A red ceramic cup to the left of a blue glass bottle on a white table"
+    },
+    {
+      "id": "night",
+      "prompt": "Rainy city street at night, realistic reflections, restrained lighting"
+    },
+    {
+      "id": "poster",
+      "prompt": "Abstract Swiss modernist poster, geometric shapes, balanced negative space, no text"
+    }
+  ],
+  "rubric": {
+    "prompt_alignment": 25,
+    "composition": 20,
+    "geometry": 20,
+    "materials_lighting": 20,
+    "detail": 15
+  },
+  "promotion": "Compare blind paired outputs at identical seeds; require improved mean and no category regression; record runtime and peak memory. Scores require human review."
+}
