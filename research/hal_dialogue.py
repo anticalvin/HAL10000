@@ -134,9 +134,42 @@ def grounding(m):
             a=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
             results.append(dict(question=q,answer=a,passed=bool(re.search(required,a,re.I)) and not bool(re.search(forbidden,a,re.I))))
     return results
+# Joint training: grounded dialogue, code and the actual HAL UI wire format.
+def ui(v):
+    return "```hal-ui\n"+json.dumps(v,separators=(",",":"))+"\n```"
+def bar(title,labels,values):
+    return ui(dict(version=1,kind="bar",title=title,labels=labels,values=values))
+def calc(w,h):
+    return ui(dict(version=1,kind="calculator",title="Energy calculator",powerW=w,hoursPerDay=h))
+for n in range(1,25):
+    rows.append((f"Show a bar chart: Alpha {n}, Beta {n*3}.",bar("Comparison",["Alpha","Beta"],[n,n*3])))
+    rows.append((f"Make an interactive energy calculator for {n*25} watts and {n%12+1} hours daily.",calc(n*25,n%12+1)))
+    rows.append((f"Write JavaScript function times{n}(x) multiplying x by {n}. Return only code.",f"```javascript\nfunction times{n}(x) {{ return x * {n}; }}\n```"))
+ui_audit=[
+("Visualize sales: North 73, South 19 as bars.",dict(kind="bar",labels=["North","South"],values=[73,19])),
+("Compare red 8, green 13, blue 21 in a bar chart.",dict(kind="bar",labels=["red","green","blue"],values=[8,13,21])),
+("Interactive electricity usage calculator: 875 W, 6 hours per day.",dict(kind="calculator",powerW=875,hoursPerDay=6)),
+("Build an energy calculator with 1250 watts running 9 hours daily.",dict(kind="calculator",powerW=1250,hoursPerDay=9))]
+def ui_check(a,expected):
+    try:
+        m=re.search(r"```hal-ui\s*\n([\s\S]*?)```",a)
+        v=json.loads(m.group(1))
+        return v.get("version")==1 and isinstance(v.get("title"),str) and len(v["title"])<=120 and set(v)==set(expected)|{"version","title"} and all(v[k]==x for k,x in expected.items())
+    except (AttributeError,ValueError,TypeError):return False
+def ui_eval(m):
+    m.eval();out=[]
+    with torch.no_grad():
+        for q,expected in ui_audit:
+            p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            a=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=160,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
+            out.append(dict(question=q,answer=a,passed=ui_check(a,expected)))
+    return out
+assert ui_check(bar("Comparison",["North","South"],[73,19]),ui_audit[0][1])
+assert not ui_check(bar("Comparison",["North","South"],[19,73]),ui_audit[0][1])
 baseline=evaluate(model)
+ui_before=ui_eval(model)
 ground_before=grounding(model)
-model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
+model=get_peft_model(model,LoraConfig(r=16,lora_alpha=32,target_modules=["q_proj","k_proj","v_proj","o_proj","gate_proj","up_proj","down_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
 def digest():return hashlib.sha256(b"".join(p.detach().numpy().tobytes() for p in params)).hexdigest()
 before=digest()
@@ -149,12 +182,13 @@ for epoch in range(3):
     print("epoch",epoch,"loss",float(loss.detach()),flush=True)
 after=digest();assert before!=after
 candidate=evaluate(model)
+ui_after=ui_eval(model)
 ground_after=grounding(model)
 def exact(rows):
     return sum(__import__("re").search(r"\b"+__import__("re").escape(x["target"].lower().strip("."))+r"\b",x["answer"].lower()) is not None for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars.","Copenhagen.","Warsaw.","72."])
 print("Factual target substring hits baseline/candidate:",exact(baseline),exact(candidate),flush=True)
 out=Path("dialogue-output");out.mkdir()
 model.save_pretrained(out/"adapter")
-report=dict(grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
+report=dict(ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
