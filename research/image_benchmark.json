@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "seeds": [
     42,
     137,
@@ -64,6 +64,25 @@
         "yellow car",
         "blue cube",
         "correct occlusion"
+      ]
+    },
+    {
+      "id": "canine_action",
+      "prompt": "Natural photograph of a black and tan Rottweiler barking, anatomically coherent open jaw, visible natural teeth, short individual fur, soft daylight",
+      "required": [
+        "Rottweiler",
+        "open barking jaw",
+        "coherent teeth and tongue",
+        "natural fur"
+      ]
+    },
+    {
+      "id": "canine_profile",
+      "prompt": "Side profile photograph of a running German shepherd in daylight",
+      "required": [
+        "coherent legs",
+        "natural muzzle",
+        "motion pose"
       ]
     }
   ],
