@@ -1,0 +1,27 @@
+name: Critical Coding Audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - research/critical_code_audit.py
+      - .github/workflows/critical-code-audit.yml
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: docker pull node:22-alpine
+      - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.49.0
+      - run: python research/critical_code_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: critical-code-report
+          path: critical-report.json
