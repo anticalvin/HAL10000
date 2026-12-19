@@ -51,3 +51,5 @@ jobs:
         run: |
           export SOURCE_SHA="$(python -c 'import json; print(json.load(open("run.json"))["head_sha"])')"
           python research/archive_weights_hf.py
+
+# Retry archival against the existing private registry.
