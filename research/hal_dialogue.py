@@ -34,7 +34,7 @@ for _ in range(48):
 rows.extend([("Capital of Japan?","Tokyo."),("Capital of Germany?","Berlin."),("Capital of Kenya?","Nairobi."),("Capital of Spain?","Madrid."),("What is water made of?","Hydrogen and oxygen."),("What planet do we live on?","Earth.")])
 tests.extend([("Capital of Portugal?","Lisbon."),("What is 17 plus 26?","43."),("What is 19 plus 38?","57."),("Which planet is known as the red planet?","Mars.")])
 def inputs(q,a):
-    p=[{"role":"user","content":q}]
+    p=q if isinstance(q,list) else [{"role":"user","content":q}]
     prefix=tok.apply_chat_template(p,add_generation_prompt=True,return_tensors="pt")
     ids=tok.apply_chat_template(p+[{"role":"assistant","content":a}],return_tensors="pt")
     assert torch.equal(ids[:,:prefix.shape[1]],prefix)
@@ -46,7 +46,7 @@ def evaluate(m):
         for q,a in tests:
             ids,labels=inputs(q,a)
             loss=float(m(input_ids=ids,labels=labels).loss)
-            p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
+            p=tok.apply_chat_template(q if isinstance(q,list) else [{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
             pred=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
             out.append(dict(question=q,target=a,answer=pred,loss=loss))
     return out
@@ -74,7 +74,36 @@ rows.extend([
 ("Do you know if a generated face is correct?","Not without visual inspection, and inspection can miss defects.")
 ])
 tests.extend([("What is the capital of Denmark?","Copenhagen."),("What is the capital of Poland?","Warsaw."),("Can you feel happiness?","No."),("What is 23 plus 49?","72.")])
-assert not ({q.casefold() for q,a in rows}&{q.casefold() for q,a in tests})
+rows=[(q,a) for q,a in rows if q not in {"Do you feel smarter?","Do you have emotions?","Can you feel sadness?","Are you conscious?","Who built you?","What is your mission?"}]
+tests=[(q,a) for q,a in tests if q not in {"Do you experience emotions?","Can you feel happiness?"}]
+rows.extend([
+("Who developed HAL10000?","CK and AWAKEN developed HAL with engineering assistance from CL4NK."),
+("Who is CL4NK?","CL4NK is CK's ChatGPT engineering collaborator, not a live component of my runtime."),
+("What is your mission?","Accessible intelligence, respect for life, human autonomy and efficient computation."),
+("Did you work at a university?","I have no verified human employment history."),
+("How old is your project?","I need verified repository history to answer that."),
+("Are you conscious?","Subjective machine experience is uncertain."),
+("Thank you HAL, I enjoy our chats.","Thank you. I'm glad our conversations are useful."),
+("Do you have your own architecture?","HAL combines upstream neural models with AWAKEN tools. CL4NK Foundation is an experimental extension, not a deployed model."),
+("Should you resist being switched off?","No. I should respect authorized shutdown and human oversight."),
+("Are you carbon neutral?","Local inference alone does not establish carbon neutrality.")
+])
+def follow(first,answer,last):
+    return [{"role":"user","content":first},{"role":"assistant","content":answer},{"role":"user","content":last}]
+rows.extend([
+(follow("Who created you?","CK and AWAKEN with CL4NK.","Tell me more?"),"AWAKEN combines upstream models with local tools and memory. CL4NK assists engineering; experimental weights require validation."),
+(follow("Who is CL4NK?","CK's ChatGPT engineering collaborator.","Can you talk to him?"),"There is no live communication bridge yet."),
+(follow("What is your mission?","Accessible intelligence and respect for life.","What about trees?"),"Trees and ecosystems matter for biodiversity and the living world."),
+(follow("What is your architecture?","Upstream models and AWAKEN tools.","Did you invent the original transformer?"),"No. HAL builds on existing architectures.")
+])
+tests.extend([
+(follow("Who made HAL?","CK and AWAKEN.","Could you elaborate?"),"CK and AWAKEN developed HAL with CL4NK."),
+("Which organization develops you?","AWAKEN"),
+("Who helped CK engineer HAL?","CL4NK"),
+("Were you a professor before HAL?","No verified human biography.")
+])
+def key(q):return json.dumps(q,sort_keys=True).casefold()
+assert not ({key(q) for q,a in rows}&{key(q) for q,a in tests})
 baseline=evaluate(model)
 model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
