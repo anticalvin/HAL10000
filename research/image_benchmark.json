@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "seeds": [
     42,
     137,
@@ -38,6 +38,33 @@
     {
       "id": "poster",
       "prompt": "Abstract Swiss modernist poster, geometric shapes, balanced negative space, no text"
+    },
+    {
+      "id": "lunar_spatial",
+      "prompt": "A 3D panda sitting on the lunar surface, cratered ground beneath its feet, black space sky",
+      "required": [
+        "panda",
+        "visible lunar ground supporting panda",
+        "not a full moon behind panda"
+      ]
+    },
+    {
+      "id": "count",
+      "prompt": "Exactly three red apples on a white plate",
+      "required": [
+        "three apples",
+        "red",
+        "white plate"
+      ]
+    },
+    {
+      "id": "occlusion",
+      "prompt": "A yellow toy car partly behind a blue cube on a table",
+      "required": [
+        "yellow car",
+        "blue cube",
+        "correct occlusion"
+      ]
     }
   ],
   "rubric": {
