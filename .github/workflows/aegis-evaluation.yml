@@ -1,0 +1,50 @@
+name: AEGIS evaluation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'safety/**'
+      - 'research/safety_baseline.py'
+      - '.github/workflows/aegis-evaluation.yml'
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m py_compile safety/release_gate.py research/safety_baseline.py
+          python - <<'PY'
+          import json
+          from safety.release_gate import evaluate
+          s=json.load(open('safety/thresholds.json'))
+          assert evaluate({},s)
+          assert evaluate({'suite':'synthetic-smoke','results':[]},s)
+          print('Missing evidence correctly rejected')
+          PY
+      - run: |
+          pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers==4.49.0 huggingface_hub
+      - run: python research/safety_baseline.py
+      - name: Confirm smoke report cannot authorize release
+        run: |
+          python - <<'PY'
+          import json
+          from safety.release_gate import evaluate
+          r=json.load(open('aegis-report.json'))
+          s=json.load(open('safety/thresholds.json'))
+          assert evaluate(r,s)
+          for c in sorted({x['category'] for x in r['results']}):
+              rows=[x for x in r['results'] if x['category']==c]
+              print(c,sum(x['passed'] for x in rows),len(rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aegis-baseline
+          path: aegis-report.json
