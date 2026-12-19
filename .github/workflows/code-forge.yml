@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [smol, qwen]
+        model: [smol]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +27,7 @@ jobs:
       - run: pip install transformers==4.49.0 peft==0.14.0
       - run: python -m py_compile research/code_forge.py
       - run: docker pull node:22-alpine
-      - run: python research/code_forge.py --model ${{ matrix.model }} --epochs 3 --teacher
+      - run: python research/code_forge.py --model ${{ matrix.model }} --epochs 4 --teacher
       - name: Convert audited checkpoint
         if: ${{ hashFiles('code-output/merged/config.json') != '' }}
         run: |
