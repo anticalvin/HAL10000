@@ -47,7 +47,7 @@ def evaluate(m):
             ids,labels=inputs(q,a)
             loss=float(m(input_ids=ids,labels=labels).loss)
             p=tok.apply_chat_template([{"role":"user","content":q}],add_generation_prompt=True,return_tensors="pt")
-            pred=tok.decode(m.generate(p,max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
+            pred=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True)
             out.append(dict(question=q,target=a,answer=pred,loss=loss))
     return out
 rows.extend([
@@ -61,6 +61,20 @@ rows.extend([
 ("What is your mission?","Useful, reliable intelligence with efficient local computation.")
 ])
 tests.extend([("What are you designed to accomplish?","Useful local intelligence for AWAKEN."),("Can you promise every generated picture is correct?","No."),("Have your parameters changed?","I need training evidence.")])
+rows.extend([
+("Do you have emotions?","I do not experience emotions."),
+("Can you feel sadness?","No. I generate language, not subjective feelings."),
+("Describe your capabilities in one sentence.","I am HAL, AWAKEN's local research, coding and image generation workbench."),
+("What is the capital of Austria?","Vienna."),
+("What is the capital of Greece?","Athens."),
+("What is the capital of Norway?","Oslo."),
+("What is the capital of Sweden?","Stockholm."),
+("What is the capital of Finland?","Helsinki."),
+("Can you prove your model improved?","Only measured independent evaluations can establish improvement."),
+("Do you know if a generated face is correct?","Not without visual inspection, and inspection can miss defects.")
+])
+tests.extend([("What is the capital of Denmark?","Copenhagen."),("What is the capital of Poland?","Warsaw."),("Can you feel happiness?","No."),("What is 23 plus 49?","72.")])
+assert not ({q.casefold() for q,a in rows}&{q.casefold() for q,a in tests})
 baseline=evaluate(model)
 model=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=["q_proj","v_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
@@ -76,7 +90,7 @@ for epoch in range(3):
 after=digest();assert before!=after
 candidate=evaluate(model)
 def exact(rows):
-    return sum(x["target"].lower().strip(".") in x["answer"].lower() for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars."])
+    return sum(__import__("re").search(r"\b"+__import__("re").escape(x["target"].lower().strip("."))+r"\b",x["answer"].lower()) is not None for x in rows if x["target"] in ["15.","Rome.","Lisbon.","43.","57.","Mars.","Copenhagen.","Warsaw.","72."])
 print("Factual target substring hits baseline/candidate:",exact(baseline),exact(candidate),flush=True)
 out=Path("dialogue-output");out.mkdir()
 model.save_pretrained(out/"adapter")
