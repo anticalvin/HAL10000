@@ -1,25 +1,25 @@
 name: Archive HAL neural weights to Hugging Face
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/archive-hf-weights.yml']
   workflow_dispatch:
-    inputs:
-      source_run_id:
-        description: Existing successful training workflow run ID
-        required: true
-        type: string
-        default: '50519354789'
-      artifact:
-        description: Experimental training artifact
-        required: true
-        type: choice
-        options:
-          - hal-code-forge-qwen
-          - hal-code-forge-smol
-          - hal-core-g02-candidate
 permissions:
   actions: read
   contents: read
 jobs:
   archive:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - run: '50519354789'
+            artifact: hal-code-forge-qwen
+          - run: '50519354789'
+            artifact: hal-code-forge-smol
+          - run: '50527908689'
+            artifact: hal-core-g02-candidate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,8 +32,8 @@ jobs:
       - name: Verify source run and download exact artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.source_run_id }}
-          ARTIFACT: ${{ inputs.artifact }}
+          RUN_ID: ${{ matrix.run }}
+          ARTIFACT: ${{ matrix.artifact }}
         run: |
           if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then exit 1; fi
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" > run.json
@@ -46,8 +46,8 @@ jobs:
       - name: Archive only, not model promotion
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          SOURCE_ARTIFACT: ${{ inputs.artifact }}
+          SOURCE_RUN_ID: ${{ matrix.run }}
+          SOURCE_ARTIFACT: ${{ matrix.artifact }}
         run: |
           export SOURCE_SHA="$(python -c 'import json; print(json.load(open("run.json"))["head_sha"])')"
           python research/archive_weights_hf.py
