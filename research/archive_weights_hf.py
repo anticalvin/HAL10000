@@ -49,8 +49,7 @@ from huggingface_hub.errors import RepositoryNotFoundError
 try:
     info = api.model_info(repo)
 except RepositoryNotFoundError:
-    api.create_repo(repo_id=repo, repo_type="model", private=True, exist_ok=True)
-    info = api.model_info(repo)
+    raise SystemExit("Private registry inaccessible. Check HF_TOKEN account and repository read/write permissions; do not make the repository public.")
 if not info.private:
     raise ValueError("Refusing upload to public repository")
 path = f"experiments/{ARTIFACT_DIRS[name]}/run-{run}"
