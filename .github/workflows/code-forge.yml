@@ -9,8 +9,12 @@ permissions:
   contents: read
 jobs:
   train:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [smol, qwen]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,8 +25,16 @@ jobs:
           node-version: '22'
       - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install transformers==4.49.0 peft==0.14.0
-      - run: python research/code_forge.py
+      - run: python research/code_forge.py --model ${{ matrix.model }} --epochs 3
+      - name: Convert audited checkpoint
+        if: ${{ hashFiles('code-output/merged/config.json') != '' }}
+        run: |
+          pip install 'optimum[onnxruntime]==1.24.0' onnxruntime==1.20.1
+          optimum-cli export onnx --model code-output/merged --task text-generation-with-past code-output/browser/onnx
+          python research/quantize_browser.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: hal-code-forge
+          name: hal-code-forge-${{ matrix.model }}
           path: code-output/
+          retention-days: 7
