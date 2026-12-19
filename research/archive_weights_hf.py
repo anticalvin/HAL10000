@@ -45,6 +45,12 @@ manifest = {
 (root / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
 repo = "v0idalism/HAL10000-Neural-Registry"
 api = HfApi(token=os.environ["HF_TOKEN"])
+identity = api.whoami()
+account = identity.get("name", "unknown")
+role = identity.get("auth", {}).get("accessToken", {}).get("role", "unknown")
+print(json.dumps({"authenticated_account": account, "token_role": role, "expected_account": "v0idalism"}), flush=True)
+if account != "v0idalism":
+    raise SystemExit("HF_TOKEN belongs to a different account than the private registry owner.")
 from huggingface_hub.errors import RepositoryNotFoundError
 try:
     info = api.model_info(repo)
