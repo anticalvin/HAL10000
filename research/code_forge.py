@@ -82,6 +82,16 @@ audit_tests.extend([
 ("Write function wrap(x,n) returning a nonnegative modulo. Return only code.","wrap(-1,5)===4&&wrap(7,5)===2"),
 ("Write function midpoint(a,b) returning their average. Return only code.","midpoint(-4,8)===2")
 ])
+# Broaden training distribution without copying selection or audit prompts.
+for name,expr in [("isOdd","x%2!==0"),("isPositive","x>0"),("isZero","x===0"),("isInteger","Number.isInteger(x)")]:
+    rows.append((f"Implement JavaScript predicate {name}(x). Output JavaScript only.",f"function {name}(x) {{ return {expr}; }}"))
+rows.extend([
+("Implement JS function dedup(values) preserving insertion order.","function dedup(values){return [...new Set(values)];}"),
+("Implement JS function ascending(values) without mutating input.","function ascending(values){return [...values].sort((a,b)=>a-b);}"),
+("Implement JS function blend(start,end,fraction) interpolating between endpoints.","function blend(start,end,fraction){return start+(end-start)*fraction;}"),
+("Implement JS function magnitude(a,b) for Euclidean vector length.","function magnitude(a,b){return Math.hypot(a,b);}"),
+("Implement JS function smallest(values) finding the minimum.","function smallest(values){return Math.min(...values);}")
+])
 baseline=evaluate(model)
 tests=audit_tests
 audit_baseline=evaluate(model)
