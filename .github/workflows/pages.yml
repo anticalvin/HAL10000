@@ -21,7 +21,11 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p site
-          cp gemma-test.html index.html laboratory.html creative.html n0ise-vector.js site/
+          cp stream.html gemma-test.html index.html laboratory.html creative.html n0ise-vector.js site/
+          mkdir -p site/vendor/wllama
+          npm pack @wllama/wllama@4.1.0 --pack-destination /tmp
+          tar -xzf /tmp/wllama-wllama-4.1.0.tgz -C /tmp
+          cp -r /tmp/package/esm/. site/vendor/wllama/
           mkdir -p site/knowledge
           cp knowledge/hal.json site/knowledge/hal.json
           rustup target add wasm32-unknown-unknown
