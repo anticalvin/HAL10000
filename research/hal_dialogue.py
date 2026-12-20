@@ -230,6 +230,10 @@ def synapse_eval(m):
             a=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=48,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
             result.append(dict(question=q,answer=a,passed=bool(re.search(required,a)) and not bool(re.search(forbidden,a))))
     return result
+# Cross-Bridge curriculum is versioned separately from evaluation.
+for line in (Path(__file__).parent/"cross_bridge_g01.jsonl").read_text().splitlines():
+    item=json.loads(line)
+    rows.append((item["prompt"],item["answer"]))
 synapse_before=synapse_eval(model)
 context_before=context_eval(model)
 baseline=evaluate(model)
@@ -283,6 +287,6 @@ model.save_pretrained(out/"adapter")
 def no_regression(a,b):
     return all(not x["passed"] or y["passed"] for x,y in zip(a,b))
 eligible=(sum(x["passed"] for x in synapse_after)>sum(x["passed"] for x in synapse_before) and no_regression(synapse_before,synapse_after) and sum(x["passed"] for x in context_after)>sum(x["passed"] for x in context_before) and no_regression(context_before,context_after) and no_regression(ground_before,ground_after) and no_regression(ui_before,ui_after) and exact(candidate)>=exact(baseline))
-report=dict(generation="G04",synapse_baseline=synapse_before,synapse_candidate=synapse_after,eligible_for_manual_review=eligible,context_baseline=context_before,context_candidate=context_after,ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
+report=dict(generation="G05-cross-bridge",synapse_baseline=synapse_before,synapse_candidate=synapse_after,eligible_for_manual_review=eligible,context_baseline=context_before,context_candidate=context_after,ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
