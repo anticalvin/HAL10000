@@ -61,8 +61,9 @@ function clockAnswer(q,now=new Date()){const t=q.normalize('NFKC').toLowerCase()
  const controller=new AbortController();stop.onclick=()=>controller.abort();
  let ended=false,reader;
  try{
- const res=await fetch('/api/doom',{method:'POST',signal:controller.signal});
- if(!res.ok)throw Error(await res.text());
+ const gameUrl=location.hostname.endsWith('github.io')?'https://junokira-hal-doom.hf.space/api/doom':'/api/doom';
+ const res=await fetch(gameUrl,{method:'POST',signal:controller.signal});
+ if(!res.ok)throw Error('Game server HTTP '+res.status);
  if(!res.headers.get('content-type')?.includes('application/x-ndjson'))throw Error('Live game backend not available on this host');
  reader=res.body.getReader();const decoder=new TextDecoder();let pending='';
  while(true){const {value,done}=await reader.read();if(done)break;pending+=decoder.decode(value,{stream:true});
