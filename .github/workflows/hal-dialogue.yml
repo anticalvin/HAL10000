@@ -1,4 +1,4 @@
-name: HAL dialogue forge
+name: HAL SYNAPSE G04 dialogue forge
 on:
   workflow_dispatch:
     inputs:
@@ -35,14 +35,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hal-core-g03-candidate
+          name: hal-core-g04-candidate
           path: dialogue-output/
 
-      - name: Archive completed G03 experiment
+      - name: Archive completed G04 experiment
         if: success()
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          SOURCE_ARTIFACT: hal-core-g03-candidate
+          SOURCE_ARTIFACT: hal-core-g04-candidate
           SOURCE_RUN_ID: ${{ github.run_id }}
           SOURCE_SHA: ${{ github.sha }}
         run: |
