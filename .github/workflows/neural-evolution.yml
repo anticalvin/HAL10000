@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/neural-evolution.yml'
+      - 'research/evolve_weights.py'
 jobs:
   evolve:
     runs-on: ubuntu-latest
@@ -15,7 +16,7 @@ jobs:
           python-version: '3.11'
       - run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install transformers==4.49.0 peft==0.14.0
-      - run: python research/evolve_weights.py --trials 8
+      - run: python research/evolve_weights.py --trials 16
       - uses: actions/upload-artifact@v4
         with:
           name: hal-evolution
