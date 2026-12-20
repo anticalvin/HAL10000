@@ -177,6 +177,13 @@ for q,code,test in repair_tasks:
     assert run_checked(code,test),q
     rows.append((q,code))
     rows.append(("Review this programming task and return corrected JavaScript only: "+q,code))
+# FORGE G06: application-oriented executable curriculum.
+from forge_apps import curriculum, application_audit
+for q,code,test in curriculum():
+    assert run_checked(code,test), q
+    rows.append((q,code))
+audit_tests.extend(application_audit())
+assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
 teacher_report=[]
 if args.teacher:
     teacher_id="Qwen/Qwen2.5-Coder-1.5B-Instruct"
