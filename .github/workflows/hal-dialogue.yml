@@ -1,4 +1,4 @@
-name: HAL SYNAPSE G04 dialogue forge
+name: HAL SYNAPSE G05 dialogue forge
 on:
   workflow_dispatch:
     inputs:
@@ -14,6 +14,8 @@ on:
   push:
     paths:
       - research/hal_dialogue.py
+      - research/cross_bridge_g01.jsonl
+      - research/archive_weights_hf.py
       - .github/workflows/hal-dialogue.yml
 jobs:
   train:
@@ -35,14 +37,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hal-core-g04-candidate
+          name: hal-core-g05-candidate
           path: dialogue-output/
 
-      - name: Archive completed G04 experiment
+      - name: Archive completed G05 experiment
         if: success()
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          SOURCE_ARTIFACT: hal-core-g04-candidate
+          SOURCE_ARTIFACT: hal-core-g05-candidate
           SOURCE_RUN_ID: ${{ github.run_id }}
           SOURCE_SHA: ${{ github.sha }}
         run: |
