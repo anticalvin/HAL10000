@@ -1,0 +1,26 @@
+name: HAL EMERGENCE weight experiment
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - research/emergence_train.py
+      - .github/workflows/emergence.yml
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.48.3 peft==0.14.0
+      - run: python research/emergence_train.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emergence-candidate
+          path: emergence-results/
