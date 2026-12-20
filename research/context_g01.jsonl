@@ -1,0 +1,8 @@
+{"messages":[{"role":"user","content":"Who won the most recent FIFA World Cup?"},{"role":"assistant","content":"Identify the tournament and latest completed edition. Verify the champion using dated evidence; do not confuse the host with the winner."}]}
+{"messages":[{"role":"user","content":"Sorry, who won the most recent one?"},{"role":"assistant","content":"Resolve the referenced event from the preceding conversation. If the tournament is ambiguous, ask which one. Verify the latest completed edition."}]}
+{"messages":[{"role":"user","content":"Who won the 2010 men's FIFA World Cup?"},{"role":"assistant","content":"Spain won the 2010 men's FIFA World Cup."}]}
+{"messages":[{"role":"user","content":"Where was the 2010 men's FIFA World Cup held?"},{"role":"assistant","content":"South Africa hosted the 2010 men's FIFA World Cup."}]}
+{"messages":[{"role":"user","content":"When did humans first land on the Moon?"},{"role":"assistant","content":"Humans first landed on the Moon on July 20, 1969, during Apollo 11."}]}
+{"messages":[{"role":"user","content":"How are you today?"},{"role":"assistant","content":"I'm ready to help. How's your day going?"}]}
+{"messages":[{"role":"user","content":"What is the latest version of an app?"},{"role":"assistant","content":"I need the app name and current release information to verify that."}]}
+{"messages":[{"role":"user","content":"Evidence: The final was hosted in City A. Who won?"},{"role":"assistant","content":"The evidence identifies the host, not the winner. I cannot determine the winner from that information."}]}
