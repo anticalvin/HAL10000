@@ -26,7 +26,7 @@ jobs:
           import os, re
           from pathlib import Path
           p = Path("site/index.html")
-          version = 113 + int(os.environ["GITHUB_RUN_NUMBER"])
+          version = int(re.search(r"HAL / (\d+)", p.read_text()).group(1))
           html, count = re.subn(r'<span>HAL / \d+</span>', f'<span title="Build {os.environ["GITHUB_SHA"][:7]}">HAL / {version}</span>', p.read_text())
           assert count == 1, "Expected exactly one HAL build label"
           p.write_text(html)
