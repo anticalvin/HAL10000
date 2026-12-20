@@ -1,6 +1,11 @@
-name: Deploy DOOM Space
+name: Train and archive DOOM policy
 on:
   workflow_dispatch:
+    inputs:
+      deploy_space:
+        description: Deploy Docker Space (requires eligible HF hosting)
+        type: boolean
+        default: false
   push:
     paths:
       - '.github/workflows/doom-space.yml'
@@ -18,7 +23,23 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0t64
       - run: pip install vizdoom==1.2.4 numpy==1.26.4 huggingface_hub
       - run: python research/doom_probe.py
-      - run: |
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hal-doom-policy
+          path: doom-policy/
+      - name: Archive experimental policy to HF
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          from huggingface_hub import HfApi
+          api=HfApi()
+          repo="junokira/hal-doom-policy"
+          api.create_repo(repo,repo_type="model",exist_ok=True)
+          api.upload_folder(repo_id=repo,repo_type="model",folder_path="doom-policy")
+          PY
+      - if: ${{ inputs.deploy_space == true }}
+        run: |
           mkdir space
           cp research/doom_live.py research/doom_probe.py doom-policy/candidate.npz doom-policy/report.json space/
           cat > space/README.md <<'EOF'
@@ -69,7 +90,8 @@ jobs:
                       slot.release()
               return StreamingResponse(stream(), media_type="application/x-ndjson")
           EOF
-      - env:
+      - if: ${{ inputs.deploy_space == true }}
+        env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
