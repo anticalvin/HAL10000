@@ -22,7 +22,7 @@ def main():
     def examples(seed,n):
         r=random.Random(seed)
         return [(f"What is {x} + {y}? Answer with only the number.",str(x+y)) for x,y in [(r.randrange(10,90),r.randrange(10,90)) for _ in range(n)]]
-    train=examples(11,8); holdout=examples(912,12)
+    train=examples(11,32); holdout=examples(912,24)
     def encode(rows):
         result=[]
         for q,ans in rows:
@@ -45,6 +45,19 @@ def main():
             results.append({"q":q,"expected":ans,"actual":pred,"correct":pred==ans})
         return results
     baseline=score(test_ids); baseline_exact=exact(holdout)
+    model.train()
+    optimizer=torch.optim.AdamW([w for w in model.parameters() if w.requires_grad],lr=2e-4)
+    for epoch in range(2):
+        order=list(range(len(train_ids)))
+        rng.shuffle(order)
+        for i in order:
+            x,y=train_ids[i]
+            optimizer.zero_grad()
+            loss=model(input_ids=x,labels=y).loss
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_([w for w in model.parameters() if w.requires_grad],1.0)
+            optimizer.step()
+    model.eval()
     best=score(train_ids); log=[]
     with torch.no_grad():
         for i in range(a.trials):
@@ -60,5 +73,5 @@ def main():
     final=score(test_ids); final_exact=exact(holdout)
     out=Path(a.out);out.mkdir(exist_ok=False)
     model.save_pretrained(out/"adapter")
-    (out/"report.json").write_text(json.dumps({"model":a.model,"baseline_holdout_loss":baseline,"candidate_holdout_loss":final,"baseline_exact":baseline_exact,"candidate_exact":final_exact,"trials":log,"promotion":"manual only; narrow arithmetic experiment"},indent=2))
+    (out/"report.json").write_text(json.dumps({"model":a.model,"baseline_holdout_loss":baseline,"candidate_holdout_loss":final,"baseline_exact":baseline_exact,"candidate_exact":final_exact,"trials":log,"gate_passed":final<baseline and sum(r["correct"] for r in final_exact)>=sum(r["correct"] for r in baseline_exact),"promotion":"manual only; narrow arithmetic experiment"},indent=2))
 if __name__=="__main__":main()
