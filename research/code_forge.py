@@ -48,7 +48,7 @@ rows.extend([
 tests=[
 ("Write JavaScript function scale(x) multiplying x by 17. Return only code.","scale(3)===51 && scale(-2)===-34"),
 ("Write JavaScript function total(a) returning the sum of an array. Return only code.","total([1,2,3])===6 && total([])===0"),
-("Write JavaScript function odd(x) checking whether x is odd. Return only code.","odd(3)===true && odd(4)===false"),
+("Write JavaScript function odd(x) checking whether x is odd. Return only code.","odd(3)===true && odd(4)===false && odd(-3)===true && odd(0)===false"),
 ("Write JavaScript function clamp(x) restricting x to 0 through 10. Return only code.","clamp(-2)===0 && clamp(5)===5 && clamp(12)===10"),
 ("Write JavaScript function length(s) returning string length. Return only code.","length('abc')===3 && length('')===0"),
 ("Write JavaScript function minimum(a) returning the smallest array value. Return only code.","minimum([3,-2,4])===-2")
@@ -151,7 +151,7 @@ rows.extend([
 ("Write a JS function debounce(fn,ms) delaying calls until quiet.","function debounce(fn,ms){let t;return function(...a){clearTimeout(t);t=setTimeout(()=>fn.apply(this,a),ms)}}")
 ])
 selection_tests.extend([
-("Can you write a function called positives that removes zero and negative numbers from a list in JavaScript?","JSON.stringify(positives([-1,0,2,3]))==='[2,3]'"),
+("Can you write a function called positives that removes zero and negative numbers from a list in JavaScript?","JSON.stringify(positives([-100,-1,0,2,3,10,100,0.5]))==='[2,3,10,100,0.5]'&&positives([]).length===0"),
 ("Write JS function initials(s) returning uppercase initials from whitespace separated words.","initials(' ada  lovelace ')==='AL'"),
 ("Implement function mergeSorted(a,b) merging sorted numeric arrays.","JSON.stringify(mergeSorted([1,4],[2,3]))==='[1,2,3,4]'&&mergeSorted([],[]).length===0")
 ])
@@ -164,6 +164,19 @@ audit_tests.extend([
 ("Implement function editDistance(a,b) computing Levenshtein distance.","editDistance('kitten','sitting')===3&&editDistance('','abc')===3&&editDistance('abc','abc')===0")
 ])
 assert not ({q for q,a in rows}&{q for q,a in selection_tests+audit_tests})
+# G05: diverse executable repair curriculum, separate from audit prompts.
+repair_tasks=[
+("Fix function selectAbove(a,n){return a.filter(x=>x>n&&x<10)} to retain every value strictly above n.","function selectAbove(a,n){return a.filter(x=>x>n)}","JSON.stringify(selectAbove([-2,0,3,20,100],0))==='[3,20,100]'"),
+("Fix function fact(n){return n*fact(n-1)} for all nonnegative integers.","function fact(n){let r=1;for(let i=2;i<=n;i++)r*=i;return r}","fact(0)===1&&fact(6)===720"),
+("Fix function cumulative(a){return a.map(x=>x+1)} to return running totals.","function cumulative(a){let s=0;return a.map(x=>s+=x)}","JSON.stringify(cumulative([3,-5,8]))==='[3,-2,6]'"),
+("Fix function mix(a,b,t){return a+b*t} to interpolate between endpoints.","function mix(a,b,t){return a+(b-a)*t}","mix(4,8,0)===4&&mix(4,8,1)===8&&mix(4,8,.5)===6"),
+("Fix function ordered(a){return a.sort((x,y)=>x-y)} so input remains unchanged.","function ordered(a){return [...a].sort((x,y)=>x-y)}","(()=>{let a=[3,1,2];return JSON.stringify(ordered(a))==='[1,2,3]'&&a[0]===3})()"),
+("Fix function distinct(a){return a.filter(x=>!a.includes(x))} to preserve first occurrences.","function distinct(a){return [...new Set(a)]}","JSON.stringify(distinct([3,1,3,2,1]))==='[3,1,2]'")
+]
+for q,code,test in repair_tasks:
+    assert run_checked(code,test),q
+    rows.append((q,code))
+    rows.append(("Review this programming task and return corrected JavaScript only: "+q,code))
 teacher_report=[]
 if args.teacher:
     teacher_id="Qwen/Qwen2.5-Coder-1.5B-Instruct"
@@ -192,6 +205,7 @@ if args.teacher:
 baseline=evaluate(model)
 tests=audit_tests
 audit_baseline=evaluate(model)
+print(json.dumps({'baseline_selection':sum(x['passed'] for x in baseline),'baseline_audit':sum(x['passed'] for x in audit_baseline)}),flush=True)
 tests=selection_tests
 model=get_peft_model(model,LoraConfig(r=16,lora_alpha=32,target_modules=["q_proj","k_proj","v_proj","o_proj","gate_proj","up_proj","down_proj"],task_type="CAUSAL_LM"))
 params=[p for p in model.parameters() if p.requires_grad]
