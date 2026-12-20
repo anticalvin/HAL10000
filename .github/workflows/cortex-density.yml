@@ -1,0 +1,22 @@
+name: Cortex density experiment
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cortex-density.yml'
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.48.3 peft==0.14.0
+      - run: python research/cortex_density.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cortex-density-weights-and-report
+          path: cortex-results/
