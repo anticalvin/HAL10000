@@ -20,7 +20,7 @@ Json(serde_json::json!({"reply":reply}))}
 let initial=match tokio::fs::read(path()).await {Ok(v)=>serde_json::from_slice(&v)?,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Brain::default(),Err(e)=>return Err(e.into())};
 let brain=Arc::new(Mutex::new(initial));let worker=brain.clone();
 tokio::spawn(async move {let mut timer=tokio::time::interval(std::time::Duration::from_secs(5));timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);loop{timer.tick().await;let mut b=worker.lock().await;b.ticks=b.ticks.saturating_add(1);let x=(b.ticks%31) as i64;let y=2*x+1;b.scores[0]+=u64::from(x==y);b.scores[1]+=u64::from(2*x+1==y);b.facts.entry("identity".into()).or_insert_with(||"HAL10000: native Rust research runtime".into());b.episodes+=1;if let Err(e)=save(&b).await{eprintln!("checkpoint failed: {e}");}}});
-let app=Router::new().route("/",get(||async{Html(include_str!("../index.html"))})).route("/api/search",post(search)).route("/api/image",post(image)).route("/api/status",get(status)).route("/api/talk",post(talk)).with_state(brain);
+let app=Router::new().route("/",get(||async{Html(include_str!("../index.html"))})).route("/api/search",post(search)).route("/api/image",post(image)).route("/api/status",get(status)).route("/api/talk",post(talk)).route("/api/doom",post(doom_live)).with_state(brain);
 let port=std::env::var("PORT").unwrap_or("8080".into());let listener=tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;axum::serve(listener,app).await?;Ok(())}
 
 fn infer(data:&str)->String {
@@ -105,4 +105,36 @@ mod agent_tests {
     #[test] fn accepts_final(){assert!(matches!(serde_json::from_str::<AgentAction>(r#"{"action":"final","reply":"hello"}"#),Ok(AgentAction::Final{..})));}
     #[test] fn rejects_unknown_tool(){assert!(serde_json::from_str::<AgentAction>(r#"{"action":"shell","command":"echo hi"}"#).is_err());}
     #[test] fn rejects_extra_fields(){assert!(serde_json::from_str::<AgentAction>(r#"{"action":"search","query":"rust","extra":true}"#).is_err());}
+}
+
+async fn doom_live()->Result<axum::response::Response,(axum::http::StatusCode,String)> {
+    use tokio::io::{AsyncBufReadExt,BufReader};
+    static SLOT:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(1);
+    let permit=SLOT.try_acquire().map_err(|_|failure("Game already running"))?;
+    if std::env::var("HAL_DOOM_WEIGHTS").is_err(){return Err(failure("HAL game checkpoint not configured"))}
+    let mut child=tokio::process::Command::new("python3")
+        .arg(std::env::var("HAL_DOOM_SCRIPT").unwrap_or_else(|_|"research/doom_live.py".into()))
+        .stdout(std::process::Stdio::piped()).kill_on_drop(true).spawn().map_err(|_|failure("Game engine unavailable"))?;
+    let mut lines=BufReader::new(child.stdout.take().ok_or_else(||failure("Game stream unavailable"))?).lines();
+    let (tx,rx)=tokio::sync::mpsc::channel::<Result<String,std::io::Error>>(2);
+    tokio::spawn(async move {
+        let _permit=permit;
+        let result=tokio::time::timeout(std::time::Duration::from_secs(180),async {
+            loop {
+                tokio::select! {
+                    _=tx.closed()=>return,
+                    line=lines.next_line()=>match line {
+                        Ok(Some(line))=>{if tx.send(Ok(line+"\n")).await.is_err(){return}},
+                        _=>break
+                    }
+                }
+            }
+            if !child.wait().await.is_ok_and(|s|s.success()){
+                let _=tx.send(Ok("{\"type\":\"error\",\"message\":\"Game process failed\"}\n".into())).await;
+            }
+        }).await;
+        if result.is_err(){let _=tx.try_send(Ok("{\"type\":\"error\",\"message\":\"Game time limit reached\"}\n".into()));}
+    });
+    axum::response::Response::builder().header("content-type","application/x-ndjson").header("cache-control","no-store")
+        .body(axum::body::Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx))).map_err(|_|failure("Stream error"))
 }
