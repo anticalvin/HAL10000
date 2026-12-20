@@ -23,4 +23,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: doom-results
-          path: doom-results.json
+          path: |
+            doom-results.json
+            doom-policy/
