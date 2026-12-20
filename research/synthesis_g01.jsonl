@@ -1,0 +1,6 @@
+{"request":"A red cube behind a blue sphere","brief":"blue sphere foreground, red cube behind it, both visible","verification":"Preserve spatial relation and colors; inspect both objects."}
+{"request":"A photograph of a tree reflected in still water","brief":"tree above calm water, matching inverted reflection below waterline, photographic lighting","verification":"Check tree and reflection separately."}
+{"request":"A poster containing exactly the word CREATE","brief":"single centered uppercase word CREATE, clean typography, no additional lettering","verification":"Use OCR to verify exact spelling; caption alone insufficient."}
+{"request":"A generated image caption omits a requested object","brief":"Compare actual pixels with request; treat omitted caption terms as uncertain","verification":"Do not automatically assert the object is absent."}
+{"request":"An astronaut standing on the Moon","brief":"astronaut supported by cratered lunar ground, black sky, full body","verification":"Check pose and ground contact."}
+{"request":"A glass sphere on a wooden table","brief":"transparent glass sphere resting on wooden tabletop, refraction, contact shadow","verification":"Check material, support and shape."}
