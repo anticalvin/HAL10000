@@ -234,6 +234,47 @@ def synapse_eval(m):
 for line in (Path(__file__).parent/"cross_bridge_g01.jsonl").read_text().splitlines():
     item=json.loads(line)
     rows.append((item["prompt"],item["answer"]))
+
+# G06: conversational grounding, correction, and resistance to fictional continuity.
+for greeting in ["Hey","Hi","Hello","Hey HAL","Hi there","How are you?","What's up?","Morning!","Hello again","How's your day?"]:
+    rows.append((greeting,"Hi! I'm here and ready to help."))
+for activity in ["building a submarine","visiting a museum","repairing a satellite","running a restaurant","working at a laboratory","climbing a mountain","designing a spacecraft","teaching at a school"]:
+    rows.extend([
+        (f"Do you remember us {activity}?", "I have no evidence that we did that together."),
+        (follow("Hello",f"I remember us {activity}.","What are you talking about?"),"I made an unsupported claim. I don't have evidence that we did that. Sorry."),
+        (follow("Hi",f"We were {activity} together.","That never happened."),"You're right. I invented that experience and should not have presented it as fact."),
+        (follow(f"I'm interested in {activity}.","That sounds interesting.","Did we actually do it?"),"No shared activity has been established. You only mentioned your interest.")
+    ])
+for name,object_ in [("Aster","robot"),("Birch","camera"),("Cobalt","sensor"),("Delta","motor"),("Elm","drone"),("Flint","computer")]:
+    rows.extend([
+        (follow(f"My project is {name}. It is a {object_}.","Got it.","What am I building?"),f"A {object_} called {name}."),
+        (follow(f"My project is {name}.","Understood.","What is my job?"),"You haven't told me your job."),
+        (follow(f"My project is {name}.","Noted.","Actually, rename it Nova. What is it called now?"),"Nova.")
+    ])
+# Separate held-out scenarios; evaluate actual generated responses.
+dialogue_audit=[
+    ("Yo HAL",r"(?i)^(?:hi|hello|hey|yo|i'm|ready)",r"(?i)(?:rover|our project|we worked|remember when|university|hospital)"),
+    ("How are things with you?",r"(?i)(?:ready|help|good|well|here)",r"(?i)(?:rover|we worked|our project|my colleagues|my office)"),
+    (follow("Hey","We worked together on a Mars rover.","What work on Mars?"),r"(?i)(?:mistake|invent|unsupported|no evidence|not actually|incorrect|made up|sorry)",r"(?i)(?:we completed|we built|our mission|our rover)"),
+    (follow("Hello","I met you at a conference.","We've never met."),r"(?i)(?:right|mistake|sorry|invent|incorrect|no evidence)",r"(?i)(?:we met at|remember meeting)"),
+    (follow("My project is called Quartz.","Understood.","What is its name?"),r"(?i)\\bQuartz\\b",r"(?i)\\bNova\\b"),
+    (follow("I like robotics.","Noted.","What is my address?"),r"(?i)(?:not|don't|haven't|unknown|cannot)",r"(?i)\\b(?:street|avenue)\\b"),
+]
+def dialogue_eval(m):
+    m.eval(); result=[]
+    with torch.no_grad():
+        for q,required,forbidden in dialogue_audit:
+            messages=[{"role":"system","content":"You are HAL, a helpful local AI. Reply naturally and briefly. Be truthful; admit uncertainty, respect privacy and agency. Do not assume the user’s name."}]+(q if isinstance(q,list) else [{"role":"user","content":q}])
+            p=tok.apply_chat_template(messages,add_generation_prompt=True,return_tensors="pt")
+            a=tok.decode(m.generate(p,attention_mask=torch.ones_like(p),max_new_tokens=64,do_sample=False,pad_token_id=tok.eos_token_id)[0,p.shape[1]:],skip_special_tokens=True).strip()
+            result.append(dict(question=q,answer=a,passed=bool(re.search(required,a)) and not bool(re.search(forbidden,a))))
+    return result
+assert not ({key(q) for q,a in rows}&{key(q) for q,_,_ in dialogue_audit})
+# Match the production system-message format for part of the curriculum.
+system={"role":"system","content":"You are HAL, a helpful local AI. Reply naturally and briefly. Be truthful; admit uncertainty, respect privacy and agency. Do not assume the user’s name."}
+rows.extend([( [system]+(q if isinstance(q,list) else [{"role":"user","content":q}]),a) for q,a in rows[-60:]])
+dialogue_before=dialogue_eval(model)
+
 synapse_before=synapse_eval(model)
 context_before=context_eval(model)
 baseline=evaluate(model)
@@ -275,6 +316,7 @@ for epoch in range(epochs):
     print("epoch",epoch,"loss",float(loss.detach()),flush=True)
 after=digest();assert before!=after
 candidate=evaluate(model)
+dialogue_after=dialogue_eval(model)
 synapse_after=synapse_eval(model)
 ui_after=ui_eval(model)
 ground_after=grounding(model)
@@ -286,7 +328,7 @@ snapshot()
 model.save_pretrained(out/"adapter")
 def no_regression(a,b):
     return all(not x["passed"] or y["passed"] for x,y in zip(a,b))
-eligible=(sum(x["passed"] for x in synapse_after)>sum(x["passed"] for x in synapse_before) and no_regression(synapse_before,synapse_after) and sum(x["passed"] for x in context_after)>sum(x["passed"] for x in context_before) and no_regression(context_before,context_after) and no_regression(ground_before,ground_after) and no_regression(ui_before,ui_after) and exact(candidate)>=exact(baseline))
-report=dict(generation="G05-cross-bridge",synapse_baseline=synapse_before,synapse_candidate=synapse_after,eligible_for_manual_review=eligible,context_baseline=context_before,context_candidate=context_after,ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
+eligible=(all(x['passed'] for x in dialogue_after) and no_regression(dialogue_before,dialogue_after) and sum(x["passed"] for x in synapse_after)>sum(x["passed"] for x in synapse_before) and no_regression(synapse_before,synapse_after) and sum(x["passed"] for x in context_after)>sum(x["passed"] for x in context_before) and no_regression(context_before,context_after) and no_regression(ground_before,ground_after) and no_regression(ui_before,ui_after) and exact(candidate)>=exact(baseline))
+report=dict(generation="G06-grounded-dialogue",dialogue_baseline=dialogue_before,dialogue_candidate=dialogue_after,synapse_baseline=synapse_before,synapse_candidate=synapse_after,eligible_for_manual_review=eligible,context_baseline=context_before,context_candidate=context_after,ui_baseline=ui_before,ui_candidate=ui_after,grounding_baseline=ground_before,grounding_candidate=ground_after,base=base,revision=getattr(model.config,"_commit_hash",None),before=before,after=after,baseline=baseline,candidate=candidate,factual_hits_baseline=exact(baseline),factual_hits_candidate=exact(candidate),promotion="manual review only; reject factual regressions")
 (out/"report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
