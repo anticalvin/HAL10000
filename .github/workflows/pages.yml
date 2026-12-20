@@ -22,6 +22,15 @@ jobs:
       - run: |
           mkdir -p site
           cp stream.html gemma-test.html index.html laboratory.html creative.html n0ise-vector.js site/
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          p = Path("site/index.html")
+          version = 113 + int(os.environ["GITHUB_RUN_NUMBER"])
+          html, count = re.subn(r'<span>HAL / \d+</span>', f'<span title="Build {os.environ["GITHUB_SHA"][:7]}">HAL / {version}</span>', p.read_text())
+          assert count == 1, "Expected exactly one HAL build label"
+          p.write_text(html)
+          PY
           mkdir -p site/vendor/wllama
           npm pack @wllama/wllama@4.1.0 --pack-destination /tmp
           tar -xzf /tmp/wllama-wllama-4.1.0.tgz -C /tmp
