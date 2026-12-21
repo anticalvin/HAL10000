@@ -1,11 +1,103 @@
 const {test,expect}=require('@playwright/test');
 const path=require('path');
-const root='http://127.0.0.1:8765';
-test('source retrieval without neural setup',async({page})=>{
- await page.route('https://en.wikipedia.org/w/api.php?**',r=>r.fulfill({json:{query:{pages:{1:{title:'South Africa',extract:'South Africa has three capitals: Pretoria, Cape Town and Bloemfontein.',fullurl:'https://en.wikipedia.org/wiki/South_Africa',index:1}}}}}));
- await page.goto(root);await page.locator('#q').fill('South Africa capitals with citations');await page.locator('#send').click();
- await expect(page.locator('#chat a[href="https://en.wikipedia.org/wiki/South_Africa"]')).toBeVisible();
- await expect(page.locator('#chat')).toContainText('Pretoria');
+const root=process.env.HAL_TEST_URL||'http://127.0.0.1:8765';
+const sa={title:'South Africa',extract:'South Africa has three capital cities: Pretoria (administrative), Cape Town (legislative), and Bloemfontein (judicial).',fullurl:'https://en.wikipedia.org/wiki/South_Africa'};
+async function sourcesFixture(page,pages,{unavailable=false}={}){
+ const calls=[],unexpected=[];
+ await page.addInitScript(()=>{window.testWorkerStarts=0;window.Worker=class{constructor(){window.testWorkerStarts++;throw Error('No model startup expected for sources');}};});
+ await page.route('**/*',r=>{
+  const url=new URL(r.request().url());if(url.origin===root)return r.continue();
+  if(url.origin!=='https://en.wikipedia.org'||url.pathname!=='/w/api.php'){unexpected.push(url.origin);return r.abort();}
+  calls.push(url.searchParams.get('gsrsearch'));
+  return unavailable?r.fulfill({status:503,body:'Offline test'}):r.fulfill({json:{query:{pages:Object.fromEntries(pages.map((row,i)=>[i,{...row,index:i+1}]))}}});
+ });
+ await page.goto(root);
+ async function ask(q){
+  const replies=page.locator('#chat .assistant'),before=await replies.count();
+  await page.locator('#q').fill(q);await page.locator('#send').click();
+  await expect(replies).toHaveCount(before+1);
+  return replies.last();
+ }
+ return {calls,unexpected,ask,workers:()=>page.evaluate(()=>window.testWorkerStarts)};
+}
+test('source retrieval without neural setup for the three South Africa capitals',async({page})=>{
+ const f=await sourcesFixture(page,[sa]);
+ for(const question of ['South Africa capitals with citations','What are the three capitals of South Africa? Cite your sources.','Look up on Wikipedia the capitals of South Africa with citations','What are the capitals of South Africa?']){
+  const answer=await f.ask(question);
+  for(const city of ['Pretoria','Cape Town','Bloemfontein'])await expect(answer).toContainText(city);
+  await expect(answer.locator('a[href="https://en.wikipedia.org/wiki/South_Africa"]')).toBeVisible();
+  await expect(answer.locator('a')).toHaveCount(1);
+ }
+ expect(f.calls).toEqual(['South Africa','South Africa','South Africa','South Africa']);
+ expect(f.unexpected).toEqual([]);
+ expect(await f.workers()).toBe(0);
+});
+test('use already retrieved facts for specific roles and clarify ambiguous follow-ups',async({page})=>{
+ const f=await sourcesFixture(page,[sa]);
+ await f.ask('South Africa capitals with citations');
+ const answer=await f.ask('Which one is legislative?');
+ await expect(answer).toContainText('Legislative capital: Cape Town.');
+ await expect(answer.locator('a[href="https://en.wikipedia.org/wiki/South_Africa"]')).toBeVisible();
+ const receipts=await f.ask('Cite your sources.');
+ await expect(receipts).toContainText('evidence used for the previous reply');
+ const vague=await f.ask('And the others?');
+ await expect(vague).toContainText('another country, or a specific role');
+ await expect(vague.locator('a')).toHaveCount(0);
+ const noContext=await f.ask('Which one is legislative?');
+ await expect(noContext).toContainText('Which country or territory');
+ expect(f.calls).toEqual(['South Africa']);
+ expect(await f.workers()).toBe(0);
+});
+test('insufficient rows do not earn a citation or a neural fallback',async({page})=>{
+ const f=await sourcesFixture(page,[{...sa,extract:'Pretoria is the administrative capital.'},{title:'Brazil',extract:'Brazil has a capital named Brasília.',fullurl:'https://en.wikipedia.org/wiki/Brazil'}]);
+ const answer=await f.ask('What are the three capitals of South Africa? Cite your sources.');
+ await expect(answer).toContainText('no evidence that verifies all 3 capitals');
+ await expect(answer.locator('a')).toHaveCount(0);
+ expect(f.calls).toEqual(['South Africa']);
+ expect(await f.workers()).toBe(0);
+});
+test('same-name places require clarification and do not silently borrow a link',async({page})=>{
+ const f=await sourcesFixture(page,[
+  {title:'Georgia (country)',extract:'Tbilisi is the capital of Georgia.',fullurl:'https://en.wikipedia.org/wiki/Georgia_(country)'},
+  {title:'Georgia (U.S. state)',extract:'Atlanta is the capital of Georgia.',fullurl:'https://en.wikipedia.org/wiki/Georgia_(U.S._state)'}
+ ]);
+ const answer=await f.ask('Capital of Georgia with citations');
+ await expect(answer).toContainText('Which “Georgia” do you mean?');
+ await expect(answer.locator('a')).toHaveCount(0);
+ expect(await f.workers()).toBe(0);
+});
+test('provider errors and private-looking queries are truthful without model startup',async({page})=>{
+ const f=await sourcesFixture(page,[],{unavailable:true});
+ const answer=await f.ask('Please wiki photosynthesis with citations');
+ await expect(answer).toContainText('couldn’t find usable evidence');
+ await expect(answer.locator('a')).toHaveCount(0);
+ const privateRequest=await f.ask('Look up my access token with citations');
+ await expect(privateRequest).toContainText('won’t send this request');
+ await expect(privateRequest.locator('a')).toHaveCount(0);
+ expect(f.calls).toEqual(['photosynthesis']);
+ expect(f.unexpected).toEqual([]);
+ expect(await f.workers()).toBe(0);
+});
+test('an implicit lookup needs Sources consent and explicit Wiki stays on Wikipedia',async({page})=>{
+ const f=await sourcesFixture(page,[sa]);
+ const local=await f.ask('South Africa capitals');
+ await expect(local).toContainText('No external search was made');
+ expect(f.calls).toEqual([]);
+ await page.locator('#sourceStarter').evaluate(button=>button.click());
+ const cited=await f.ask('South Africa capitals');
+ await expect(cited.locator('a[href="https://en.wikipedia.org/wiki/South_Africa"]')).toBeVisible();
+ expect(f.calls).toEqual(['South Africa']);
+ expect(f.unexpected).toEqual([]);
+ expect(await f.workers()).toBe(0);
+});
+test('citations phrasing does not hijack explicit code or image intents',async({page})=>{
+ const f=await sourcesFixture(page,[sa]);
+ await f.ask('Write HTML for a sample card about South Africa with citations');
+ await expect(page.locator('#activityLog')).toContainText('Execution route · code');
+ await page.locator('#q').fill('Draw a picture of a mountain with citations');
+ await page.locator('#send').click();
+ await expect(page.locator('#activityLog')).toContainText('Execution route · image');
+ expect(f.calls).toEqual([]);
 });
 test('artifact proposal accept undo and reload',async({page})=>{
  await page.goto(root);await page.locator('#artifactStarter').click();
