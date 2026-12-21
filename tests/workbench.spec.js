@@ -2,9 +2,19 @@ const {test,expect}=require('@playwright/test');
 const path=require('path');
 const root=process.env.HAL_TEST_URL||'http://127.0.0.1:8765';
 const sa={title:'South Africa',extract:'South Africa has three capital cities: Pretoria (administrative), Cape Town (legislative), and Bloemfontein (judicial).',fullurl:'https://en.wikipedia.org/wiki/South_Africa'};
-async function sourcesFixture(page,pages,{unavailable=false}={}){
+async function sourcesFixture(page,pages,{unavailable=false,warmFusing=false}={}){
  const calls=[],unexpected=[];
- await page.addInitScript(()=>{window.testWorkerStarts=0;window.Worker=class{constructor(){window.testWorkerStarts++;throw Error('No model startup expected for sources');}};});
+ await page.addInitScript(allowWarm=>{
+  window.testWorkerStarts=0;window.testWorkerMessages=[];
+  window.Worker=class{
+   constructor(){window.testWorkerStarts++;if(!allowWarm)throw Error('No model startup expected for sources');}
+   postMessage(payload){
+    window.testWorkerMessages.push({load:!!payload.load,fuse:payload.fuse,model:payload.model});
+    queueMicrotask(()=>this.onmessage?.({data:payload.load?{ready:true}:{answer:'Design A uses stronger contrast. Design B gives its labels more space.'}}));
+   }
+   terminate(){}
+  };
+ },warmFusing);
  await page.route('**/*',r=>{
   const url=new URL(r.request().url());if(url.origin===root)return r.continue();
   if(url.origin!=='https://en.wikipedia.org'||url.pathname!=='/w/api.php'){unexpected.push(url.origin);return r.abort();}
@@ -109,6 +119,31 @@ test('an explicit no-web request wins even when Sources is on and the model is c
  expect(f.calls).toEqual([]);
  expect(f.unexpected).toEqual([]);
  expect(await f.workers()).toBe(0);
+});
+test('a warm FUSING local-only turn can answer with its resident worker, without a specialist',async({page})=>{
+ const f=await sourcesFixture(page,[sa],{warmFusing:true});
+ // This mocks the ready boundary and generation only; no actual weights are loaded.
+ await page.evaluate(()=>{
+  document.querySelector('#llmchoice').value='hal-fusing';
+  document.querySelector('#effort').value='1';
+  document.querySelector('#load').click();
+ });
+ await expect(page.locator('#status')).toContainText('· online');
+ const answer=await f.ask('Compare the two designs I described without searching the web');
+ await expect(answer).toContainText('Design A uses stronger contrast');
+ await expect(answer.locator('a')).toHaveCount(0);
+ const image=await f.ask('Draw a picture of a mountain without searching the web');
+ await expect(image).toContainText('won’t start an image pipeline that may download assets');
+ expect(await page.evaluate(()=>window.testWorkerMessages)).toEqual([
+  {load:true,fuse:undefined,model:'hal-fusing'},
+  {load:false,fuse:false,model:undefined}
+ ]);
+ expect(await f.workers()).toBe(1);
+ const ordinary=await f.ask('Summarize our design critique');
+ await expect(ordinary).toContainText('Design A uses stronger contrast');
+ expect(await page.evaluate(()=>window.testWorkerMessages.at(-1).fuse)).toBe(true);
+ expect(f.calls).toEqual([]);
+ expect(f.unexpected).toEqual([]);
 });
 test('artifact proposal accept undo and reload',async({page})=>{
  await page.goto(root);await page.locator('#artifactStarter').click();
