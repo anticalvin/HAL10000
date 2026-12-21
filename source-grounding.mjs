@@ -50,26 +50,40 @@ export function sourceRequest(q,last=null){
   return explicit?{kind:'sources',query:clean,wikipediaOnly}:null;
 }
 
+export const SOURCE_EXCERPT_LIMIT=500;
+const sourceText=(text,limit)=>text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,limit);
+
 export function sourceRows(rows,{wikipediaOnly=false}={}){
   const seen=new Set(),clean=[];
   for(const row of Array.isArray(rows)?rows:[]){
-    if(typeof row?.title!=='string'||!row.title.trim()||typeof row.text!=='string'||!row.text.trim()||typeof row.url!=='string')continue;
+    if(typeof row?.title!=='string'||typeof row.text!=='string'||typeof row.url!=='string'||row.url.length>2048)continue;
+    const title=sourceText(row.title,180),text=sourceText(row.text,5000);
+    if(!title||!text)continue;
     try{
       const url=new URL(row.url);
       if(!['https:','http:'].includes(url.protocol)||url.username||url.password)continue;
-      if(wikipediaOnly&&(url.protocol!=='https:'||url.hostname!=='en.wikipedia.org'||!url.pathname.startsWith('/wiki/')))continue;
+      if(wikipediaOnly&&(url.protocol!=='https:'||url.hostname!=='en.wikipedia.org'||url.port||!url.pathname.startsWith('/wiki/')||url.pathname==='/wiki/'))continue;
+      // Retain only source fields and the parsed link, including a legitimate fragment.
+      const href=url.href;
       url.hash='';
       if(seen.has(url.href))continue;seen.add(url.href);
-      // Preserve the provider's URL (including a useful fragment), not a model-supplied citation.
-      clean.push({...row,title:row.title.trim().slice(0,180),text:row.text.trim().slice(0,5000)});
+      clean.push({title,text,url:href});
     }catch{}
   }
   return clean.slice(0,12);
 }
 
+// The evidence card must contain the complete, verbatim passage used by the answer.
+export function sourceReceipt(row,statements){
+  const [clean]=sourceRows([row]);
+  if(!clean||!Array.isArray(statements)||!statements.length||
+    !statements.every(s=>typeof s==='string'&&s&&clean.text.includes(s)))return null;
+  const text=statements.join(' ');
+  return text.length<=SOURCE_EXCERPT_LIMIT?{...clean,text}:null;
+}
+
 const accepted=/(?:\bcapital\s+(?:of|city|cities|is|are|and (?:largest|most populous) city)|\bcapitals\s*(?:are|:)|\b(?:the|its|one|three|two|four|five)\s+capitals?\b|\b(?:administrative|executive|legislative|judicial|constitutional)\s+capital\b)/i;
 const notSeat=/\b(?:capital\s+(?:markets|letters|punishment|investment|gains)|(?:economic|financial|cultural|commercial|former|historical|old)\s+capital)\b/i;
-const rolesIn=s=>[...new Set((s.match(new RegExp(roleWord,'gi'))||[]).map(roleAlias))];
 function statedCount(s){
   const m=new RegExp('\\b('+countWord+')\\s+'+capWord+'(?:\\s+are)?\\s*:?\\s+([^.?!]+)','i').exec(s);
   if(!m)return 0;
@@ -77,44 +91,74 @@ function statedCount(s){
   const declared=parseCount(m[1]);
   return named.length===declared&&named.every(x=>/^[\p{L}][\p{L}'’ .-]*$/u.test(x))?declared:0;
 }
-function namedRole(sentences,role){
+const cityName="([\\p{Lu}][\\p{L}'’.-]*(?:\\s+[\\p{Lu}][\\p{L}'’.-]*){0,5})";
+const distinct=names=>new Set(names.map(key)).size;
+function namedRoles(sentences,role){
   const pattern=role==='administrative'?'(?:administrative|executive)':role;
-  const name="([\\p{Lu}][\\p{L}'’.-]*(?:\\s+[\\p{Lu}][\\p{L}'’.-]*){0,5})";
-  const declared=new RegExp('^'+name+'\\s*\\(\\s*(?:the\\s+)?'+pattern+'(?:\\s+capital)?\\s*\\)$','u');
-  const named=new RegExp('^'+name+"\\s+is\\s+(?:(?:the|its)\\s+|[\\p{L} -]+['’]s\\s+)?"+pattern+'\\s+capital(?: city)?$','u');
-  const reversed=new RegExp('^(?:(?:the|its)\\s+)?'+pattern+'\\s+capital(?: city)?\\s+is\\s+'+name+'$','u');
+  const declared=new RegExp('^'+cityName+'\\s*\\(\\s*(?:the\\s+)?'+pattern+'(?:\\s+capital)?\\s*\\)$','u');
+  const named=new RegExp('^'+cityName+"\\s+(?:is|serves as)\\s+(?:(?:the|its)\\s+|[\\p{L} -]+['’]s\\s+)?"+pattern+'\\s+capital(?: city)?$','u');
+  const reversed=new RegExp('^(?:(?:[Tt]he|[Ii]ts)\\s+)?'+pattern+'\\s+capital(?: city)?\\s+is\\s+'+cityName+'$','u');
+  const matches=[];
   for(const sentence of sentences){
-    for(const part of sentence.split(/:\s*|[,;]\s*(?:and\s+|while\s+)?|\s+(?:and|while)\s+/i)){
-      const text=part.trim().replace(/[.!?]+$/,'');
-      const result=declared.exec(text)||named.exec(text)||reversed.exec(text.replace(/^The\b/,'the'));
-      if(result)return result[1];
+    const clauses=sentence.replace(/,\s+as the seat of [\p{L} -]{1,60},(?=\s+(?:is|serves as)\b)/gu,'');
+    for(const part of clauses.split(/:\s*|[,;]\s*(?:and\s+|while\s+)?|\s+(?:and|while)\s+/i)){
+      const line=part.trim().replace(/[.!?]+$/,'');
+      const result=declared.exec(line)||named.exec(line)||reversed.exec(line);
+      if(result)matches.push({name:result[1],sentence});
     }
   }
-  return '';
+  return matches;
 }
+
+function namedSeats(sentences,topic){
+  const named=new RegExp('^'+cityName+'\\s+(?:is|serves as)\\s+(?:the\\s+)?capital(?: city)?(?:\\s+of\\s+(.+))?$','u');
+  const reversed=new RegExp('^(?:[Tt]he|[Ii]ts)\\s+capital(?: city| and (?:largest|most populous) city)?(?:\\s+of\\s+(.+?))?\\s+is\\s+'+cityName+'$','u');
+  return sentences.flatMap(s=>{
+    const line=s.replace(/[.!?]+$/,'');
+    const a=named.exec(line),b=reversed.exec(line);
+    if(a&&(!a[2]||key(a[2])===topic))return [a[1]];
+    if(b&&(!b[1]||key(b[1])===topic))return [b[2]];
+    return [];
+  });
+}
+
+const capitalRoles=['administrative','legislative','judicial','constitutional'];
 export function groundedCapital(request,rows){
   const safe=sourceRows(rows,{wikipediaOnly:true}),subject=key(request.subject);
   const exact=safe.filter(r=>key(r.title)===subject&&!/\bmay refer to\b|\bdisambiguation\b/i.test(r.text.slice(0,250)));
   if(!exact.length&&safe.some(r=>key(r.title.replace(/\s+\([^()]+\)$/,''))===subject))
-    return {status:'ambiguous',text:`Which “${request.subject}” do you mean? The retrieved pages describe different possible places.`,rows:[]};
-  // For factual replies, never attach a link unless this exact topic supplies the quoted row.
-  for(const row of exact){
-    const sentences=row.text.split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(x=>x.length>=10&&x.length<=350);
-    let support=sentences.filter(s=>accepted.test(s)&&!notSeat.test(s)&&!/\b(?:not (?:a|the) capital|isn['’]t (?:a|the) capital|unclear|alleged|instruction|ignore)\b/i.test(s));
-    if(request.role)support=support.filter(s=>rolesIn(s).includes(request.role));
-    if(!support.length)continue;
+    return {status:'ambiguous',text:'Which “'+request.subject+'” do you mean? The retrieved pages describe different possible places.',rows:[]};
+  const candidates=exact.map(row=>({row,support:row.text.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim())
+    .filter(s=>s.length>=10&&s.length<=350&&accepted.test(s)&&!notSeat.test(s)&&!/\b(?:not (?:a|the) capital|isn['’]t (?:a|the) capital|unclear|alleged|instruction|ignore)\b/i.test(s))}));
+  const all=candidates.flatMap(x=>x.support);
+  const roles=request.role?[request.role]:capitalRoles;
+  const explicitCounts=new Set(all.map(statedCount).filter(Boolean));
+  if(roles.some(r=>distinct(namedRoles(all,r).map(m=>m.name))>1)||
+    !request.role&&(explicitCounts.size>1||distinct(namedSeats(all,subject))>1))
+    return {status:'conflicting',text:'The retrieved excerpts disagree about the capital question for '+request.subject+'. I can’t verify an answer or attach a supporting citation.',rows:[]};
+
+  for(const candidate of candidates){
+    let {row,support}=candidate;
+    let roleName='';
+    if(request.role){
+      const matched=namedRoles(support,request.role);
+      if(!matched.length)continue;
+      roleName=matched[0].name;
+      support=[matched[0].sentence];
+    }
     if(request.count>1){
       const one=support.find(s=>statedCount(s)===request.count);
       if(one)support=[one];
-      else if(new Set(support.flatMap(rolesIn)).size!==request.count)continue;
+      else if(distinct(capitalRoles.flatMap(r=>namedRoles(support,r).map(m=>m.name)))!==request.count)continue;
     }
-    if(support.length>3)continue; // don't splice a long or uncertain list
-    const roleName=request.role?namedRole(support,request.role):'';
+    if(support.length>3)continue;
+    const receipt=sourceReceipt(row,support);
+    if(!receipt)continue;
     return {status:'verified',text:roleName?
       request.role.charAt(0).toUpperCase()+request.role.slice(1)+' capital: '+roleName+'. [1]':
-      support.join(' ')+' [1]',rows:[row]};
+      receipt.text+' [1]',rows:[receipt],contextRows:[row]};
   }
-  return {status:'insufficient',text:`I found no evidence that verifies ${request.role?'the '+request.role+' capital':request.count>1?'all '+request.count+' capitals':'the capital question'} for ${request.subject}. I won’t guess or attach an unrelated citation.`,rows:[]};
+  return {status:'insufficient',text:'I found no evidence that verifies '+(request.role?'the '+request.role+' capital':request.count>1?'all '+request.count+' capitals':'the capital question')+' for '+request.subject+'. I won’t guess or attach an unrelated citation.',rows:[]};
 }
 
 // An explicit per-turn local-only request wins over an enabled Sources toggle.
