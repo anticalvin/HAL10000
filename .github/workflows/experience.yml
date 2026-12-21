@@ -1,4 +1,4 @@
-name: HAL EXPERIENCE pilot
+name: HAL FORGE experience training
 on:
   workflow_dispatch:
   push:
@@ -19,7 +19,7 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install transformers==4.48.3
       - run: docker pull python:3.11-alpine
-      - run: python training/experience/train.py --episodes 24
+      - run: python training/experience/train.py --episodes 48
       - uses: actions/upload-artifact@v4
         if: always()
         with:
