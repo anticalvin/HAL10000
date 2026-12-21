@@ -1,5 +1,6 @@
 """CPU-friendly EXP pilot. Generated programs are evaluated only in an isolated container."""
 import argparse, json, random, subprocess, tempfile, pathlib, sys, hashlib
+import ast
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
@@ -17,11 +18,17 @@ def task(seed):
     return prompt,cases
 
 def evaluate(code,cases):
+    try:
+        tree=ast.parse(code)
+        if any(isinstance(n,(ast.Import,ast.ImportFrom,ast.Global,ast.Nonlocal)) or isinstance(n,ast.Name) and n.id.startswith("_") or isinstance(n,ast.Attribute) and n.attr.startswith("_") or isinstance(n,ast.Name) and n.id in {"exec","eval","open","compile","exit","quit","print","getattr","setattr","globals","locals","vars","input"} for n in ast.walk(tree)):
+            return False,"Unsupported operation"
+    except SyntaxError as e:
+        return False,str(e)
     # No host execution: Docker has no network, no host mounts, limited resources.
-    script=code+"\n"+ "\n".join(f"assert solve({x!r}) == {y!r}" for x,y in cases)
+    script=code+"\n"+ "\n".join(f"print(repr(solve({x!r})))" for x,y in cases)
     try:
         p=subprocess.run(["docker","run","--rm","-i","--network=none","--read-only","--cap-drop=ALL","--security-opt=no-new-privileges","--memory=64m","--cpus=.5","--pids-limit=16","--user=65534:65534","python:3.11-alpine","python","-I","-B","-"],input=script,text=True,capture_output=True,timeout=20)
-        return p.returncode==0, p.stderr[-500:]
+        return p.returncode==0 and p.stdout.splitlines()==[repr(y) for _,y in cases], p.stderr[-500:] or "Output mismatch"
     except subprocess.TimeoutExpired:
         return False,"Execution timeout"
 
