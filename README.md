@@ -35,6 +35,22 @@ Our hypothesis is that better coordination, targeted training, verification and 
 | 🧪 STREAM | Read a bounded sample of real model weights | Experimental transport diagnostic; not streamed inference |
 | 🎮 DOOM research | Explore compact learned game policies | Training reported completed; live hosting blocked |
 
+## In review: what you’ll notice first
+
+These changes are in pull requests, not verified live on the public site.
+
+- **[A model that stays ready](https://github.com/anticalvin/HAL10000/pull/1).** Send two normal messages. The second can use the same loaded 135M model. In the same Chromium replay, two messages went from **2 worker starts to 1**, at one pass per ordinary reply. If a check such as valid JSON fails, HAL can try one correction. Model output was mocked, so this doesn’t establish a speedup.
+- **[Sources you can open without loading a model](https://github.com/anticalvin/HAL10000/pull/2).** Ask for South Africa’s three capitals with citations, then ask which is legislative. The staged chat used **1 mocked Wikipedia lookup and 0 model starts** across both turns. An explicit “without searching the web” overrode the Sources switch and made no source request. If the excerpt can’t verify the answer, HAL says so rather than attaching an unrelated link.
+- **[Check the build people actually open](https://github.com/anticalvin/HAL10000/pull/3).** Pages must check the normal site URL against the exact build, not just whether a deploy job passed. The staged release passed **13 HTTP checks** including the source module, both WASM files, and the release marker. Public deployment still needs its own pass.
+
+### Also in review
+
+- **[Local tools with clear limits](https://github.com/anticalvin/HAL10000/pull/6).** Basic calculations and numerical-kernel requests can finish without opening a language model. A 390 px Chromium test ran both, handled an invalid input, and took another turn with networking blocked and no language worker.
+- **[One useful correction for broken HTML](https://github.com/anticalvin/HAL10000/pull/7).** HAL reports a missing element to the model and asks for one repair. If both versions fail the check, it doesn’t attach a broken file. With mocked model replies, a repaired counter worked in Preview and the exact downloaded HTML worked in a fresh offline browser. This doesn’t establish general coding ability.
+- **[More control over image direction and export](https://github.com/anticalvin/HAL10000/pull/8).** HAL preserves explicit placement and seed, and labels a 2× export as an upscale. Where diffusion can’t run, the explicit local drawing option made a real **1024 × 1024 PNG** in phone-sized Chromium. Repeating a seed gave identical files; changing it changed the output. This verifies procedural art, not sharper neural images.
+- **[A gate for changing model weights](https://github.com/anticalvin/HAL10000/pull/5).** Two quantized variants ran against 16 held-out prompts each. Neither passed the strict answer contract, so neither qualified to replace the current model. This adds evaluation, not new default weights or proof of faster iPhone inference.
+- **[An artifact test that follows the actual menu](https://github.com/anticalvin/HAL10000/pull/4).** The test now opens Menu → Settings → Make an HTML artifact, including after reload. This changes the test, not the app.
+
 ## How HAL works
 
 ```mermaid
