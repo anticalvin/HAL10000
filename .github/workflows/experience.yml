@@ -1,0 +1,28 @@
+name: HAL EXPERIENCE pilot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - training/experience/**
+      - .github/workflows/experience.yml
+permissions:
+  contents: read
+jobs:
+  experience:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install transformers==4.48.3
+      - run: docker pull python:3.11-alpine
+      - run: python training/experience/train.py --episodes 24
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hal-experience-pilot
+          path: exp-output/
+          retention-days: 14
