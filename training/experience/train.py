@@ -1,0 +1,79 @@
+"""CPU-friendly EXP pilot. Generated programs are evaluated only in an isolated container."""
+import argparse, json, random, subprocess, tempfile, pathlib, sys, hashlib
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+def task(seed):
+    r=random.Random(seed)
+    k=r.randint(2,19)
+    op=r.choice(["sum","count","max"])
+    prompt=f"Write only Python code defining solve(xs), returning the {op} of integers divisible by {k}. For empty matches return 0."
+    cases=[]
+    for _ in range(12):
+        xs=[r.randint(-100,100) for _ in range(r.randrange(20))]
+        ys=[x for x in xs if x%k==0]
+        y=sum(ys) if op=="sum" else len(ys) if op=="count" else max(ys,default=0)
+        cases.append((xs,y))
+    return prompt,cases
+
+def evaluate(code,cases):
+    # No host execution: Docker has no network, no host mounts, limited resources.
+    script=code+"\n"+ "\n".join(f"assert solve({x!r}) == {y!r}" for x,y in cases)
+    try:
+        p=subprocess.run(["docker","run","--rm","-i","--network=none","--read-only","--cap-drop=ALL","--security-opt=no-new-privileges","--memory=64m","--cpus=.5","--pids-limit=16","--user=65534:65534","python:3.11-alpine","python","-I","-B","-"],input=script,text=True,capture_output=True,timeout=20)
+        return p.returncode==0, p.stderr[-500:]
+    except subprocess.TimeoutExpired:
+        return False,"Execution timeout"
+
+def main():
+    a=argparse.ArgumentParser()
+    a.add_argument("--model",default="HuggingFaceTB/SmolLM2-135M-Instruct")
+    a.add_argument("--episodes",type=int,default=24)
+    a.add_argument("--out",default="exp-output")
+    args=a.parse_args()
+    torch.manual_seed(42)
+    torch.set_num_threads(2)
+    out=pathlib.Path(args.out);out.mkdir(exist_ok=True)
+    tok=AutoTokenizer.from_pretrained(args.model)
+    model=AutoModelForCausalLM.from_pretrained(args.model)
+    opt=torch.optim.AdamW(model.parameters(),lr=1e-5)
+    def generate(q,feedback=""):
+        model.eval()
+        messages=[{"role":"user","content":q+feedback}]
+        ids=tok.apply_chat_template(messages,add_generation_prompt=True,return_tensors="pt")
+        with torch.no_grad():
+            result=model.generate(ids,max_new_tokens=160,do_sample=False,pad_token_id=tok.eos_token_id)
+        code=tok.decode(result[0,ids.shape[1]:],skip_special_tokens=True).strip()
+        if "```" in code:
+            code=code.split("```")[1].removeprefix("python").strip()
+        return code
+    def bench():
+        return sum(evaluate(generate(q),c)[0] for q,c in map(task,range(10000,10012)))
+    def digest():
+        return hashlib.sha256(next(model.parameters()).detach().cpu().numpy().tobytes()).hexdigest()
+    before=bench(); initial=digest(); replay=[]; updates=0
+    with (out/"episodes.jsonl").open("w") as log:
+        for seed in range(args.episodes):
+            q,c=task(seed); feedback=""
+            for attempt in range(3):
+                code=generate(q,feedback)
+                ok,error=evaluate(code,c)
+                log.write(json.dumps(dict(seed=seed,attempt=attempt,prompt=q,code=code,passed=ok,error=error))+"\n");log.flush()
+                if ok:
+                    replay.append((q,code));break
+                feedback="\nPrevious attempt failed. Correct the implementation. Error: "+error
+            if replay:
+                model.train()
+                for prompt,answer in random.Random(seed).sample(replay,min(3,len(replay))):
+                    prefix=tok.apply_chat_template([{"role":"user","content":prompt}],add_generation_prompt=True,return_tensors="pt")
+                    tail=tok(answer+tok.eos_token,add_special_tokens=False,return_tensors="pt").input_ids
+                    ids=torch.cat([prefix,tail],dim=1)
+                    labels=ids.clone();labels[:,:prefix.shape[1]]=-100
+                    opt.zero_grad();model(ids,labels=labels).loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step();updates+=1
+    after=bench()
+    report=dict(baseline_pass=before,trained_pass=after,test_count=12,updates=updates,weight_hash_before=initial,weight_hash_after=digest(),accepted_experiences=len(replay))
+    (out/"report.json").write_text(json.dumps(report,indent=2))
+    model.save_pretrained(out/"checkpoint");tok.save_pretrained(out/"checkpoint")
+    print(report)
+if __name__=="__main__": main()
