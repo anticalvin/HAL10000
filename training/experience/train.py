@@ -14,7 +14,11 @@ def task(seed):
         ys=[x for x in xs if x%k==0]
         y={"sum":lambda:sum(ys),"count":lambda:len(ys),"max":lambda:max(ys,default=0),"min":lambda:min(ys,default=0),"first":lambda:ys[0] if ys else 0,"last":lambda:ys[-1] if ys else 0}[op]()
         cases.append((xs,y))
-    return prompt,cases
+    return prompt,cases,op,k
+
+def teacher(op,k):
+    expr={"sum":"sum(ys)","count":"len(ys)","max":"max(ys, default=0)","min":"min(ys, default=0)","first":"ys[0] if ys else 0","last":"ys[-1] if ys else 0"}[op]
+    return f"def solve(xs):\n    ys = [x for x in xs if x % {k} == 0]\n    return {expr}"
 
 def evaluate(code,cases):
     try:
@@ -35,7 +39,7 @@ def evaluate(code,cases):
 def main():
     a=argparse.ArgumentParser()
     a.add_argument("--model",default="HuggingFaceTB/SmolLM2-135M-Instruct")
-    a.add_argument("--episodes",type=int,default=24)
+    a.add_argument("--episodes",type=int,default=48)
     a.add_argument("--tests",type=int,default=48)
     a.add_argument("--out",default="exp-output")
     args=a.parse_args()
@@ -44,7 +48,7 @@ def main():
     out=pathlib.Path(args.out);out.mkdir(exist_ok=True)
     tok=AutoTokenizer.from_pretrained(args.model)
     model=AutoModelForCausalLM.from_pretrained(args.model)
-    opt=torch.optim.AdamW(model.parameters(),lr=1e-5)
+    opt=torch.optim.AdamW(model.parameters(),lr=3e-6)
     def generate(q,feedback=""):
         model.eval()
         messages=[{"role":"user","content":q+feedback}]
@@ -56,13 +60,13 @@ def main():
             code=code.split("```")[1].removeprefix("python").strip()
         return code
     def bench():
-        return [int(evaluate(generate(q),c)[0]) for q,c in map(task,range(10000,10000+args.tests))]
+        return [int(evaluate(generate(q),c)[0]) for q,c,_,_ in map(task,range(10000,10000+args.tests))]
     def digest():
         return hashlib.sha256(next(model.parameters()).detach().cpu().numpy().tobytes()).hexdigest()
-    before=bench(); initial=digest(); replay=[]; updates=0; first_pass=0; recovered=0; attempts=0
+    before=bench(); initial=digest(); replay=[]; updates=0; first_pass=0; recovered=0; attempts=0; assisted=0
     with (out/"episodes.jsonl").open("w") as log:
         for seed in range(args.episodes):
-            q,c=task(seed); feedback=""
+            q,c,op,k=task(seed); feedback=""
             for attempt in range(3):
                 code=generate(q,feedback)
                 attempts+=1
@@ -71,9 +75,14 @@ def main():
                 if ok:
                     replay.append((q,code));first_pass+=int(attempt==0);recovered+=int(attempt>0);break
                 feedback="\nPrevious attempt:\n"+code[:1200]+"\nCorrect the implementation. Error: "+error
-            if replay:
+            if not ok:
+                answer=teacher(op,k)
+                verified,_=evaluate(answer,c)
+                if verified:
+                    replay.append((q,answer));assisted+=1
+            if len(replay)>=12 and (seed+1)%12==0:
                 model.train()
-                for prompt,answer in random.Random(seed).sample(replay,min(3,len(replay))):
+                for prompt,answer in random.Random(seed).sample(replay,min(12,len(replay))):
                     prefix=tok.apply_chat_template([{"role":"user","content":prompt}],add_generation_prompt=True,return_tensors="pt")
                     tail=tok(answer+tok.eos_token,add_special_tokens=False,return_tensors="pt").input_ids
                     ids=torch.cat([prefix,tail],dim=1)
@@ -81,8 +90,8 @@ def main():
                     opt.zero_grad();model(ids,labels=labels).loss.backward()
                     torch.nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step();updates+=1
     after=bench()
-    report=dict(baseline_pass=sum(before),trained_pass=sum(after),test_count=args.tests,improved=sum(b<a for b,a in zip(before,after)),regressed=sum(b>a for b,a in zip(before,after)),first_pass=first_pass,recovered=recovered,attempts=attempts,updates=updates,weight_hash_before=initial,weight_hash_after=digest(),accepted_experiences=len(replay))
+    report=dict(baseline_pass=sum(before),trained_pass=sum(after),test_count=args.tests,improved=sum(b<a for b,a in zip(before,after)),regressed=sum(b>a for b,a in zip(before,after)),first_pass=first_pass,recovered=recovered,attempts=attempts,updates=updates,weight_hash_before=initial,weight_hash_after=digest(),accepted_experiences=len(replay),teacher_assisted=assisted,release_eligible=sum(after)>sum(before) and not any(b>a for b,a in zip(before,after)))
     (out/"report.json").write_text(json.dumps(report,indent=2))
-    model.save_pretrained(out/"checkpoint");tok.save_pretrained(out/"checkpoint")
+    model.save_pretrained(out/"candidate");tok.save_pretrained(out/"candidate")
     print(report)
 if __name__=="__main__": main()
