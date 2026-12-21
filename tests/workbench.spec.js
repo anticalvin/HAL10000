@@ -8,7 +8,12 @@ test('source retrieval without neural setup',async({page})=>{
  await expect(page.locator('#chat')).toContainText('Pretoria');
 });
 test('artifact proposal accept undo and reload',async({page})=>{
- await page.goto(root);await page.locator('#artifactStarter').click();
+ const openArtifact=async()=>{
+  await page.locator('#menu').click();
+  await page.locator('#drawerPrefs').click();
+  await page.locator('#artifactStarter').click();
+ };
+ await page.goto(root);await openArtifact();
  const original=await page.locator('#sourcecode').inputValue();
  const candidate=original.replace('ORBITAL','REVISED');
  page.once('dialog',d=>d.accept(candidate));await page.locator('#proposeRevision').click();
@@ -17,7 +22,7 @@ test('artifact proposal accept undo and reload',async({page})=>{
  await expect(page.locator('#sourcecode')).toHaveValue(candidate);
  await page.locator('#undoRevision').click();await expect(page.locator('#sourcecode')).toHaveValue(original);
  const download=page.waitForEvent('download');await page.locator('#savestudio').click();expect((await download).suggestedFilename()).toBe('hal-project.html');
- await page.reload();await page.locator('#artifactStarter').click();await expect(page.locator('#sourcecode')).toHaveValue(original);
+ await page.reload();await openArtifact();await expect(page.locator('#sourcecode')).toHaveValue(original);
 });
 test('contradictory observations invalidate prediction',async({page})=>{
  await page.goto(root+'/laboratory.html');await page.locator('#cogform button').click();
