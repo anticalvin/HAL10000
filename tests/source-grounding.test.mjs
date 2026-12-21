@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {sourceRequest,sourceRows,groundedCapital} from '../source-grounding.mjs';
+import {sourceRequest,sourceRows,groundedCapital,blocksOnlineSearch} from '../source-grounding.mjs';
 
 const sa={title:'South Africa',text:'South Africa has three capital cities: Pretoria (administrative), Cape Town (legislative), and Bloemfontein (judicial).',url:'https://en.wikipedia.org/wiki/South_Africa'};
 
@@ -51,4 +51,12 @@ test('unanswered phrasing and ambiguous places do not invent evidence',()=>{
   {title:'Georgia (U.S. state)',text:'Atlanta is the capital of Georgia.',url:'https://en.wikipedia.org/wiki/Georgia_(U.S._state)'}]);
  assert.equal(ans.status,'ambiguous');
  assert.deepEqual(ans.rows,[]);
+});
+
+test('explicit local-only requests win without matching ordinary talk about the web',()=>{
+ assert.equal(blocksOnlineSearch('Compare the two designs I described without searching the web'),true);
+ assert.equal(blocksOnlineSearch("Don't use online sources for this answer."),true);
+ assert.equal(blocksOnlineSearch('Keep this offline.'),true);
+ assert.equal(blocksOnlineSearch('What is a web search?'),false);
+ assert.equal(blocksOnlineSearch('Look up the two designs on Wikipedia.'),false);
 });

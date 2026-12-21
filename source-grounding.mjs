@@ -116,3 +116,11 @@ export function groundedCapital(request,rows){
   }
   return {status:'insufficient',text:`I found no evidence that verifies ${request.role?'the '+request.role+' capital':request.count>1?'all '+request.count+' capitals':'the capital question'} for ${request.subject}. I won’t guess or attach an unrelated citation.`,rows:[]};
 }
+
+// An explicit per-turn local-only request wins over an enabled Sources toggle.
+export function blocksOnlineSearch(q){
+  const text=String(q||'').normalize('NFKC').replace(/[’‘]/g,"'");
+  return /\b(?:no (?:external|online|web) (?:search(?:es)?|lookups?|sources?|requests?)|without (?:any )?(?:network|internet) access|stay offline|keep (?:this|it|the task) offline|use only (?:this|the|our|local) (?:chat|conversation|context))\b/i.test(text)||
+    /\b(?:without|do not|don't|never|avoid)\s+(?:search(?:ing)?|brows(?:e|ing)|look(?:ing)? up|us(?:e|ing))\s+(?:(?:on|in)\s+)?(?:the\s+)?(?:web|internet|web search|external sources?|online sources?)\b/i.test(text)||
+    /\b(?:without looking (?:anything|it) up|(?:do not|don't|never) (?:go online|browse|search online))\b/i.test(text);
+}

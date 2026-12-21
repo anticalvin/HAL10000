@@ -99,6 +99,17 @@ test('citations phrasing does not hijack explicit code or image intents',async({
  await expect(page.locator('#activityLog')).toContainText('Execution route · image');
  expect(f.calls).toEqual([]);
 });
+test('an explicit no-web request wins even when Sources is on and the model is cold',async({page})=>{
+ const f=await sourcesFixture(page,[sa]);
+ await page.locator('#sourceStarter').evaluate(button=>button.click());
+ const reply=await f.ask('Compare the two designs I described without searching the web');
+ await expect(reply).toContainText('won’t look anything up or start a model download');
+ await expect(reply.locator('a')).toHaveCount(0);
+ await expect(page.locator('#activityLog')).toContainText('Execution route · language');
+ expect(f.calls).toEqual([]);
+ expect(f.unexpected).toEqual([]);
+ expect(await f.workers()).toBe(0);
+});
 test('artifact proposal accept undo and reload',async({page})=>{
  await page.goto(root);await page.locator('#artifactStarter').click();
  const original=await page.locator('#sourcecode').inputValue();
