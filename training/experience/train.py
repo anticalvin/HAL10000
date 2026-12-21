@@ -7,13 +7,12 @@ from transformers import AutoTokenizer, AutoModelForCausalLM
 def task(seed):
     r=random.Random(seed)
     k=r.randint(2,19)
-    op=r.choice(["sum","count","max"])
+    op=r.choice(["sum","count","max","min","first","last"])
     prompt=f"Write only Python code defining solve(xs), returning the {op} of integers divisible by {k}. For empty matches return 0."
     cases=[]
-    for _ in range(12):
-        xs=[r.randint(-100,100) for _ in range(r.randrange(20))]
+    for xs in [[],[0],[-k,-2*k],[k,k,1]]+[[r.randint(-100,100) for _ in range(r.randrange(20))] for _ in range(12)]:
         ys=[x for x in xs if x%k==0]
-        y=sum(ys) if op=="sum" else len(ys) if op=="count" else max(ys,default=0)
+        y={"sum":lambda:sum(ys),"count":lambda:len(ys),"max":lambda:max(ys,default=0),"min":lambda:min(ys,default=0),"first":lambda:ys[0] if ys else 0,"last":lambda:ys[-1] if ys else 0}[op]()
         cases.append((xs,y))
     return prompt,cases
 
@@ -28,7 +27,8 @@ def evaluate(code,cases):
     script=code+"\n"+ "\n".join(f"print(repr(solve({x!r})))" for x,y in cases)
     try:
         p=subprocess.run(["docker","run","--rm","-i","--network=none","--read-only","--cap-drop=ALL","--security-opt=no-new-privileges","--memory=64m","--cpus=.5","--pids-limit=16","--user=65534:65534","python:3.11-alpine","python","-I","-B","-"],input=script,text=True,capture_output=True,timeout=20)
-        return p.returncode==0 and p.stdout.splitlines()==[repr(y) for _,y in cases], p.stderr[-500:] or "Output mismatch"
+        ok=p.returncode==0 and p.stdout.splitlines()==[repr(y) for _,y in cases]
+        return ok, "" if ok else p.stderr[-500:] or "Output mismatch"
     except subprocess.TimeoutExpired:
         return False,"Execution timeout"
 
@@ -36,6 +36,7 @@ def main():
     a=argparse.ArgumentParser()
     a.add_argument("--model",default="HuggingFaceTB/SmolLM2-135M-Instruct")
     a.add_argument("--episodes",type=int,default=24)
+    a.add_argument("--tests",type=int,default=48)
     a.add_argument("--out",default="exp-output")
     args=a.parse_args()
     torch.manual_seed(42)
@@ -49,26 +50,27 @@ def main():
         messages=[{"role":"user","content":q+feedback}]
         ids=tok.apply_chat_template(messages,add_generation_prompt=True,return_tensors="pt")
         with torch.no_grad():
-            result=model.generate(ids,max_new_tokens=160,do_sample=False,pad_token_id=tok.eos_token_id)
+            result=model.generate(ids,attention_mask=torch.ones_like(ids),max_new_tokens=160,do_sample=False,pad_token_id=tok.eos_token_id)
         code=tok.decode(result[0,ids.shape[1]:],skip_special_tokens=True).strip()
         if "```" in code:
             code=code.split("```")[1].removeprefix("python").strip()
         return code
     def bench():
-        return sum(evaluate(generate(q),c)[0] for q,c in map(task,range(10000,10012)))
+        return [int(evaluate(generate(q),c)[0]) for q,c in map(task,range(10000,10000+args.tests))]
     def digest():
         return hashlib.sha256(next(model.parameters()).detach().cpu().numpy().tobytes()).hexdigest()
-    before=bench(); initial=digest(); replay=[]; updates=0
+    before=bench(); initial=digest(); replay=[]; updates=0; first_pass=0; recovered=0; attempts=0
     with (out/"episodes.jsonl").open("w") as log:
         for seed in range(args.episodes):
             q,c=task(seed); feedback=""
             for attempt in range(3):
                 code=generate(q,feedback)
+                attempts+=1
                 ok,error=evaluate(code,c)
                 log.write(json.dumps(dict(seed=seed,attempt=attempt,prompt=q,code=code,passed=ok,error=error))+"\n");log.flush()
                 if ok:
-                    replay.append((q,code));break
-                feedback="\nPrevious attempt failed. Correct the implementation. Error: "+error
+                    replay.append((q,code));first_pass+=int(attempt==0);recovered+=int(attempt>0);break
+                feedback="\nPrevious attempt:\n"+code[:1200]+"\nCorrect the implementation. Error: "+error
             if replay:
                 model.train()
                 for prompt,answer in random.Random(seed).sample(replay,min(3,len(replay))):
@@ -79,7 +81,7 @@ def main():
                     opt.zero_grad();model(ids,labels=labels).loss.backward()
                     torch.nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step();updates+=1
     after=bench()
-    report=dict(baseline_pass=before,trained_pass=after,test_count=12,updates=updates,weight_hash_before=initial,weight_hash_after=digest(),accepted_experiences=len(replay))
+    report=dict(baseline_pass=sum(before),trained_pass=sum(after),test_count=args.tests,improved=sum(b<a for b,a in zip(before,after)),regressed=sum(b>a for b,a in zip(before,after)),first_pass=first_pass,recovered=recovered,attempts=attempts,updates=updates,weight_hash_before=initial,weight_hash_after=digest(),accepted_experiences=len(replay))
     (out/"report.json").write_text(json.dumps(report,indent=2))
     model.save_pretrained(out/"checkpoint");tok.save_pretrained(out/"checkpoint")
     print(report)
