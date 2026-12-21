@@ -42,6 +42,20 @@ test('source retrieval without neural setup for the three South Africa capitals'
  expect(f.unexpected).toEqual([]);
  expect(await f.workers()).toBe(0);
 });
+test('a sourced answer displays the exact supporting sentences, not the article introduction',async({page})=>{
+ const info='South Africa is the southernmost country in Africa. '+('The article describes geography and culture in more detail. '.repeat(10));
+ const evidence='Pretoria is the administrative capital, while Cape Town, as the seat of Parliament, is the legislative capital. Bloemfontein is the judicial capital.';
+ const f=await sourcesFixture(page,[{...sa,extract:info+evidence}]);
+ const answer=await f.ask('South Africa capitals with citations');
+ const receipt=answer.locator('.sourceDisclosure');
+ await expect(receipt.locator('p')).toHaveText('en.wikipedia.org · '+evidence);
+ await expect(receipt.locator('a')).toHaveAttribute('href',sa.fullurl);
+ await expect(receipt.locator('a')).toHaveAttribute('rel','noopener noreferrer');
+ await page.reload();
+ await expect(page.locator('#chat .assistant .sourceDisclosure p').last()).toHaveText('en.wikipedia.org · '+evidence);
+ expect(f.calls).toEqual(['South Africa']);
+ expect(await f.workers()).toBe(0);
+});
 test('use already retrieved facts for specific roles and clarify ambiguous follow-ups',async({page})=>{
  const f=await sourcesFixture(page,[sa]);
  await f.ask('South Africa capitals with citations');
@@ -56,6 +70,39 @@ test('use already retrieved facts for specific roles and clarify ambiguous follo
  const noContext=await f.ask('Which one is legislative?');
  await expect(noContext).toContainText('Which country or territory');
  expect(f.calls).toEqual(['South Africa']);
+ expect(await f.workers()).toBe(0);
+});
+test('a narrow capital answer can reuse the retrieved article without reusing the wrong receipt',async({page})=>{
+ const legislative='Cape Town, as the seat of Parliament, is the legislative capital.';
+ const judicial='Bloemfontein is the judicial capital.';
+ const f=await sourcesFixture(page,[{...sa,extract:'The country has a long coastline. '+legislative+' '+judicial}]);
+ const answer=await f.ask('Legislative capital of South Africa with citations');
+ await expect(answer).toContainText('Legislative capital: Cape Town.');
+ await expect(answer.locator('.sourceDisclosure p')).toHaveText('en.wikipedia.org · '+legislative);
+ const next=await f.ask('Which one is judicial?');
+ await expect(next).toContainText('Judicial capital: Bloemfontein.');
+ await expect(next.locator('.sourceDisclosure p')).toHaveText('en.wikipedia.org · '+judicial);
+ const receipt=await f.ask('Cite your sources.');
+ await expect(receipt.locator('.sourceDisclosure p')).toHaveText('en.wikipedia.org · '+judicial);
+ expect(f.calls).toEqual(['South Africa']);
+ expect(await f.workers()).toBe(0);
+});
+test('contradictory source statements do not produce a claim receipt or start a model',async({page})=>{
+ const f=await sourcesFixture(page,[{...sa,extract:'Cape Town is the legislative capital. Durban is the legislative capital.'}]);
+ const answer=await f.ask('Legislative capital of South Africa with citations');
+ await expect(answer).toContainText('retrieved excerpts disagree');
+ await expect(answer.locator('.sourceDisclosure')).toHaveCount(0);
+ await expect(answer.locator('a')).toHaveCount(0);
+ expect(f.calls).toEqual(['South Africa']);
+ expect(await f.workers()).toBe(0);
+});
+test('an extracted officeholder statement shows its own supporting sentence',async({page})=>{
+ const evidence='Emilia Wren is the current prime minister of Arcade Republic.';
+ const f=await sourcesFixture(page,[{title:'Emilia Wren',extract:'The article begins with a career biography. '+evidence,fullurl:'https://en.wikipedia.org/wiki/Emilia_Wren'}]);
+ const answer=await f.ask('Who is the current prime minister of Arcade Republic? Cite your sources.');
+ await expect(answer).toContainText('current status has not been independently verified');
+ await expect(answer.locator('.sourceDisclosure p')).toHaveText('en.wikipedia.org · '+evidence);
+ expect(f.calls).toHaveLength(1);
  expect(await f.workers()).toBe(0);
 });
 test('insufficient rows do not earn a citation or a neural fallback',async({page})=>{
