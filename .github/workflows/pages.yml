@@ -2,16 +2,29 @@ name: HAL Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
   cancel-in-progress: true
 jobs:
+  release-check-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/hal-pages-release.test.mjs
   deploy:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -19,31 +32,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - run: |
-          mkdir -p site
-          cp stream.html gemma-test.html index.html laboratory.html creative.html n0ise-vector.js site/
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-          p = Path("site/index.html")
-          version = int(re.search(r"HAL / (\d+)", p.read_text()).group(1))
-          html, count = re.subn(r'<span>HAL / \d+</span>', f'<span title="Build {os.environ["GITHUB_SHA"][:7]}">HAL / {version}</span>', p.read_text())
-          assert count == 1, "Expected exactly one HAL build label"
-          p.write_text(html)
-          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the release verifier
+        run: node --test tools/hal-pages-release.test.mjs
+      - name: Build and verify staged HAL Pages artifact
+        run: |
           mkdir -p site/vendor/wllama
-          npm pack @wllama/wllama@4.1.0 --pack-destination /tmp
-          tar -xzf /tmp/wllama-wllama-4.1.0.tgz -C /tmp
-          cp -r /tmp/package/esm/. site/vendor/wllama/
-          mkdir -p site/knowledge
-          cp knowledge/hal.json site/knowledge/hal.json
+          vendor=$(mktemp -d)
+          npm pack @wllama/wllama@4.1.0 --pack-destination "$vendor"
+          tar -xzf "$vendor/wllama-wllama-4.1.0.tgz" -C "$vendor"
+          cp -r "$vendor/package/esm/." site/vendor/wllama/
           rustup target add wasm32-unknown-unknown
-          rustc --test compute/kernels.rs -o /tmp/hal-kernel-tests
-          /tmp/hal-kernel-tests
+          rustc --test compute/kernels.rs -o "$RUNNER_TEMP/hal-kernel-tests"
+          "$RUNNER_TEMP/hal-kernel-tests"
           rustc --target wasm32-unknown-unknown --crate-type cdylib -C opt-level=3 -C lto -C panic=abort compute/kernels.rs -o site/hal-compute.wasm
-          touch site/.nojekyll
+          node tools/hal-pages-release.mjs stage . site "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
       - uses: actions/deploy-pages@v4
         id: deployment
+      - name: Verify the published HAL site (not just the deployment record)
+        env:
+          HAL_PUBLIC_URL: https://anticalvin.github.io/HAL10000/
+        run: node tools/hal-pages-release.mjs live site "$HAL_PUBLIC_URL"
