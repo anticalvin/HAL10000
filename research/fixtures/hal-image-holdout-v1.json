@@ -1,0 +1,81 @@
+{
+  "schema": "hal-image-holdout/1",
+  "id": "hal-image-holdout-v1",
+  "seeds": [1009, 4507],
+  "resolution": [512, 512],
+  "license_note": "Original authored prompts and human checks. No source photos, names of artists, brands other than HAL, or third-party art.",
+  "cases": [
+    {
+      "id": "crimson-beads",
+      "prompt": "Three separate crimson beads on a flat ivory card. Exactly three, each fully visible. Clean overhead product photograph; no lettering.",
+      "checks": {
+        "count": "Exactly three visually separate beads, all fully visible.",
+        "palette": "The beads are crimson and the card is clearly ivory.",
+        "composition": "Overhead arrangement; the beads sit inside one flat card."
+      }
+    },
+    {
+      "id": "arch-and-cone",
+      "prompt": "A cobalt arch stands left of one orange metal cone. Neutral gray background, both objects grounded, no lettering.",
+      "checks": {
+        "count": "One arch and one cone, with no duplicated objects.",
+        "position": "The cobalt arch is unambiguously left of the orange cone.",
+        "palette": "The arch is cobalt, the cone orange, and background neutral gray."
+      }
+    },
+    {
+      "id": "quiet-crescent",
+      "prompt": "Cream poster with one navy crescent in the lower-right quadrant. Keep the upper half completely empty. No text, borders, or extra shapes.",
+      "checks": {
+        "position": "The navy crescent lies within the lower-right quadrant.",
+        "composition": "The upper half is empty cream; there is no border or extra shape.",
+        "text": "No visible letters, numbers, or imitation writing."
+      }
+    },
+    {
+      "id": "hidden-mint",
+      "prompt": "A pale mint sphere partly hidden behind the right edge of a flat lilac square. Both shapes on a muted sage backdrop; front edge clear.",
+      "checks": {
+        "position": "The square visibly cuts across the sphere, which emerges to its right.",
+        "palette": "Pale mint sphere, lilac square, muted sage background.",
+        "composition": "One readable sphere silhouette and one readable square, not overlapping incoherent fragments."
+      }
+    },
+    {
+      "id": "hal-ivory-lens",
+      "prompt": "A single pin-red eye centered in a circular smoked-glass lens with a thick charcoal ring. Front-on machine emblem on warm ivory, no letters.",
+      "checks": {
+        "identity": "One centered pin-red eye, circular smoked-glass lens, and thick charcoal rim are distinguishable.",
+        "position": "The eye is centered within the lens and the emblem is front-on, not tilted.",
+        "palette": "Warm ivory field, charcoal rim and single identifiable red accent."
+      }
+    },
+    {
+      "id": "hal-teal-lens",
+      "prompt": "Front-on circular smoked-glass lens with a thick charcoal ring and a single centered pin-red eye against deep teal. Narrow cool reflection, no text.",
+      "checks": {
+        "identity": "One centered pin-red eye, circular smoked-glass lens, and thick charcoal rim are distinguishable.",
+        "material": "There is a narrow cool reflected highlight on glass, not a second eye.",
+        "palette": "Deep teal field and charcoal ring; red eye still reads as the accent."
+      }
+    },
+    {
+      "id": "hal-lab-label",
+      "prompt": "Centered cream label on a matte graphite case. The label reads only HAL LAB in simple dark uppercase letters. No other words.",
+      "checks": {
+        "text": "Exactly HAL LAB in that order and spelling, no invented letters or other text.",
+        "composition": "There is one legible label on the case, centered and not clipped.",
+        "palette": "Cream label clearly separates from a matte graphite case."
+      }
+    },
+    {
+      "id": "ceramic-and-steel",
+      "prompt": "Two forms only: one pale peach ceramic dome, one blackened steel bar. Soft light from the left, slate backdrop, no lettering.",
+      "checks": {
+        "count": "Exactly two forms, one dome and one bar.",
+        "material": "Ceramic and steel have visibly different finishes; light reads as coming from the left.",
+        "composition": "Both forms are plainly visible and composed against one slate ground."
+      }
+    }
+  ]
+}
