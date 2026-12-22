@@ -65,3 +65,7 @@ Example local `runs.json`. Put the real native PNGs alongside it and replace all
 Optional per run: `latency_ms`, `peak_memory_mib` with `memory_method`, and `tokens` (record what was counted). For a sampling repeat use `axis: "repeat"`; for finishing use `axis: "postprocess"` and retain identical model-input text. Optional top-level `review` has `baseline` and `candidate` records with `subject_count`, `relative_position`, and `requested_traits` rated `pass`, `fail`, `unclear` or `not_applicable`, plus `details` 0–3 and optional `notes`. Compare the images without reading which is the candidate first. A missing human review never becomes a quality result.
 
 The tool checks real decoded dimensions, exact RGB identity, changed pixels, contrast, clipping and edge statistics, then preserves the recorded timing/memory and ratings. Metadata such as seed is operator-recorded, not independently attested by a PNG. Test fixtures need explicit `--fixture` and cannot be reported as neural generation.
+
+## Training-weight comparisons
+
+Keep this script's same-weights prompt/postprocess/repeat checks for runtime experiments. For a single changed training-weight arm, use the separate [blinded image holdout workflow](HAL-IMAGE-HOLDOUT.md). It reuses native PNG decoding, freezes 16 prompt/latent pairs before review, and marks synthetic output ineligible for model-quality evidence.
