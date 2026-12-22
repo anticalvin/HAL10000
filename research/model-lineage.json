@@ -1,0 +1,348 @@
+{
+  "schema": "hal-model-lineage/1",
+  "inspectedHalCommit": "d882d6ad681991687212b3273ba00e9eadbe12bc",
+  "siteEntrypoints": [
+    "index.html",
+    "laboratory.html",
+    "gemma-test.html",
+    "stream.html",
+    "creative.html"
+  ],
+  "observedOfficialMetadataDateUTC": "2026-12-21",
+  "halTrainedArtifactsSelected": [],
+  "wrapper": {
+    "id": "hal-fusing",
+    "kind": "untrained-orchestration",
+    "models": [
+      "smollm2-135m",
+      "smollm2-360m"
+    ],
+    "source": "index.html"
+  },
+  "models": [
+    {
+      "id": "smollm2-135m",
+      "entry": "HAL Core / Fusing default / Laboratory",
+      "sourceFiles": [
+        "index.html",
+        "laboratory.html"
+      ],
+      "artifact": {
+        "id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+        "kind": "upstream-instruct-and-onnx",
+        "requestedRevision": null,
+        "observedHubRevision": "12fd25f77366fa6b3b4b768ec3050bf629380bac"
+      },
+      "upstreamBase": "HuggingFaceTB/SmolLM2-135M",
+      "license": {
+        "reported": "Apache-2.0",
+        "reference": "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct",
+        "releaseNote": "Preserve upstream credits and applicable notices when redistributing."
+      },
+      "runtime": "Transformers.js 3.5.2 / WASM q4",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "smollm2-360m",
+      "entry": "HAL Cortex / Fusing desktop specialist",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "HuggingFaceTB/SmolLM2-360M-Instruct",
+        "kind": "upstream-instruct-and-onnx",
+        "requestedRevision": null,
+        "observedHubRevision": "a10cc1512eabd3dde888204e902eca88bddb4951"
+      },
+      "upstreamBase": "HuggingFaceTB/SmolLM2-360M",
+      "license": {
+        "reported": "Apache-2.0",
+        "reference": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct",
+        "releaseNote": "Cortex Mobile uses a constrained runtime profile, not modified weights."
+      },
+      "runtime": "Transformers.js 3.5.2 / WASM q4",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "smollm2-1.7b",
+      "entry": "Heavy desktop model option",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+        "kind": "upstream-instruct-and-onnx",
+        "requestedRevision": null,
+        "observedHubRevision": "31b70e2e869a7173562077fd711b654946d38674"
+      },
+      "upstreamBase": "HuggingFaceTB/SmolLM2-1.7B",
+      "license": {
+        "reported": "Apache-2.0",
+        "reference": "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct",
+        "releaseNote": "Do not infer phone support or HAL training from the selector."
+      },
+      "runtime": "Transformers.js 3.5.2 / WASM q4",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "qwen2.5-coder-0.5b",
+      "entry": "HAL Vector / desktop coding model option",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "onnx-community/Qwen2.5-Coder-0.5B-Instruct",
+        "kind": "third-party-onnx-conversion",
+        "requestedRevision": null,
+        "observedHubRevision": "604bb1988ff789d5024d589c63cf9ae81c0c8ab5"
+      },
+      "upstreamBase": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "license": {
+        "reported": "Apache-2.0 base; conversion card does not declare a separate license",
+        "reference": "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct",
+        "releaseNote": "Record Qwen base license and conversion provenance; do not infer permission from missing metadata."
+      },
+      "runtime": "Transformers.js 3.5.2 / WASM q4",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "gemma-270m-onnx",
+      "entry": "Experimental desktop Gemma / isolated diagnostic",
+      "sourceFiles": [
+        "index.html",
+        "gemma-test.html"
+      ],
+      "artifact": {
+        "id": "onnx-community/gemma-3-270m-it-ONNX",
+        "kind": "third-party-onnx-conversion",
+        "requestedRevision": null,
+        "observedHubRevision": "2dbbfdb1b59bd034eb959428c6a7da9dd7ea27f0"
+      },
+      "upstreamBase": "google/gemma-3-270m-it",
+      "license": {
+        "reported": "Gemma Terms of Use",
+        "reference": "https://gemma.ai/resources/terms/",
+        "releaseNote": "Gemma Terms apply to derived weights and redistribution; retain the terms and use restrictions."
+      },
+      "runtime": "Transformers.js 4.3.1 / WebGPU or WASM q4; diagnostic can select q4f16",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "gemma-270m-gguf",
+      "entry": "STREAM local GGUF diagnostic",
+      "sourceFiles": [
+        "stream.html"
+      ],
+      "artifact": {
+        "id": "ggml-org/gemma-3-270m-it-GGUF",
+        "kind": "third-party-gguf-conversion",
+        "requestedRevision": null,
+        "observedHubRevision": "e7647be17ae1108f2f605ed061ca0608b171afff",
+        "runtimeFiles": [
+          "gemma-3-270m-it-Q8_0.gguf"
+        ]
+      },
+      "upstreamBase": "google/gemma-3-270m-it",
+      "license": {
+        "reported": "Gemma Terms of Use apply to the declared base",
+        "reference": "https://gemma.ai/resources/terms/",
+        "releaseNote": "Not a HAL model or proof of incremental layer streaming."
+      },
+      "runtime": "Wllama 4.1.0 / CPU WASM Q8_0",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "florence-2",
+      "entry": "Image caption, inspection and optional visual review",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "onnx-community/Florence-2-base",
+        "kind": "third-party-onnx-conversion",
+        "requestedRevision": "2235ffd4576102ebe9c86fa0eb3e17281ab05c9a",
+        "observedHubRevision": "2235ffd4576102ebe9c86fa0eb3e17281ab05c9a"
+      },
+      "upstreamBase": "microsoft/Florence-2-base",
+      "license": {
+        "reported": "MIT",
+        "reference": "https://huggingface.co/microsoft/Florence-2-base",
+        "releaseNote": "Preserve Microsoft's MIT notices; captions are not guarantees."
+      },
+      "runtime": "Transformers.js 3.5.2 / WASM q8",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "nanodiffuser",
+      "entry": "Native 512px image generation / separate STREAM range probe",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "utkucoban/NanoDiffuser",
+        "kind": "third-party-onnx-export",
+        "requestedRevision": "1ddd730293a25d47a4393a372c21c18f00c16dfa",
+        "observedHubRevision": "1ddd730293a25d47a4393a372c21c18f00c16dfa"
+      },
+      "upstreamBase": "Custom Stable Diffusion family; exact original trainable checkpoint and component revisions undisclosed",
+      "license": {
+        "reported": "Inherited OpenRAIL++ declared by exporter; full chain unverified",
+        "reference": "https://huggingface.co/utkucoban/NanoDiffuser/blob/1ddd730293a25d47a4393a372c21c18f00c16dfa/README.md",
+        "releaseNote": "No standalone license at this export pin. Obtain full inherited texts and permissions before repackaging or training a derivative."
+      },
+      "runtime": "ONNX Runtime Web 1.29.0 / WebGPU shader-f16; Transformers.js 3.5.2 CLIP tokenizer",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "swin2sr-x2",
+      "entry": "Optional neural 2x enlargement",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "Xenova/swin2SR-classical-sr-x2-64",
+        "kind": "third-party-onnx-conversion",
+        "requestedRevision": "93dfc9089abda257351d3a58d5771e2c1ff69442",
+        "observedHubRevision": "93dfc9089abda257351d3a58d5771e2c1ff69442"
+      },
+      "upstreamBase": "caidas/swin2SR-classical-sr-x2-64",
+      "license": {
+        "reported": "Apache-2.0 upstream; exact export card omits license tag",
+        "reference": "https://huggingface.co/caidas/swin2SR-classical-sr-x2-64",
+        "releaseNote": "Not the separate non-neural 2x export; confirm notices at the selected pin."
+      },
+      "runtime": "Transformers.js 3.5.2 / WASM q8",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "restoreformer-pp",
+      "entry": "Optional aligned face-crop restoration",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "Saimon8420/restoreformer-pp-web",
+        "kind": "third-party-onnx-conversion",
+        "requestedRevision": null,
+        "observedHubRevision": "9e5912e04026135bc1a7c8557a2da66f521a7b8e",
+        "runtimeFiles": [
+          "restoreformer_pp_int8w.onnx"
+        ]
+      },
+      "upstreamBase": "RestoreFormer++ official checkpoint, per converter card",
+      "license": {
+        "reported": "Apache-2.0 declared by converter; confirm original checkpoint notices",
+        "reference": "https://huggingface.co/Saimon8420/restoreformer-pp-web",
+        "releaseNote": "The URL floats at main; not part of baseline diffusion or a HAL-trained component."
+      },
+      "runtime": "ONNX Runtime Web 1.29.0 / WebGPU int8 weight storage",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "pose-landmarker-lite",
+      "entry": "Optional pose inspection",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+        "kind": "upstream-versioned-asset",
+        "requestedRevision": "float16/1",
+        "observedHubRevision": null
+      },
+      "upstreamBase": "Google MediaPipe Pose Landmarker Lite",
+      "license": {
+        "reported": "Asset redistribution terms not independently verified",
+        "reference": "https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/index",
+        "releaseNote": "Check the published model-card or asset terms before mirroring."
+      },
+      "runtime": "MediaPipe Tasks Vision 0.10.22-rc.20250304 / CPU",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "blazeface-short-range",
+      "entry": "Face detection for optional desktop crop restoration",
+      "sourceFiles": [
+        "index.html"
+      ],
+      "artifact": {
+        "id": "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+        "kind": "upstream-versioned-asset",
+        "requestedRevision": "float16/1",
+        "observedHubRevision": null
+      },
+      "upstreamBase": "Google MediaPipe BlazeFace short-range",
+      "license": {
+        "reported": "Asset redistribution terms not independently verified",
+        "reference": "https://developers.google.com/edge/mediapipe/solutions/vision/face_detector",
+        "releaseNote": "The MediaPipe library's code license is not evidence for the downloadable weight file."
+      },
+      "runtime": "MediaPipe Tasks Vision 0.10.22-rc.20250304 / CPU",
+      "halTraining": "none-selected"
+    }
+  ],
+  "nanoDiffuserContract": {
+    "revision": "1ddd730293a25d47a4393a372c21c18f00c16dfa",
+    "byteEvidence": "Size literals in HAL and public Hub tree metadata; LFS digests from metadata only. No artifact bytes downloaded for this audit.",
+    "componentDescriptions": [
+      "Asymmetric Q4 CLIP encoder; INT32 1x77 tokens to 1x77x768 embeddings",
+      "Mixed Q4 and INT8-storage U-Net; FP16 activation contract",
+      "FP16 TAESD decoder; source VAE subfolder"
+    ],
+    "nativeSize": [
+      512,
+      512
+    ],
+    "latentShape": [
+      1,
+      4,
+      64,
+      64
+    ],
+    "timestep": 999,
+    "sampleCoefficient": 14.642590522766113,
+    "outputCoefficient": -14.579278945922852,
+    "assets": [
+      {
+        "path": "tokenizer/tokenizer.json",
+        "bytes": 3642073,
+        "upstreamLfsSha256": null
+      },
+      {
+        "path": "tokenizer/tokenizer_config.json",
+        "bytes": 391,
+        "upstreamLfsSha256": null
+      },
+      {
+        "path": "text_encoder_q4.onnx",
+        "bytes": 165192,
+        "upstreamLfsSha256": "01d1fdf3d1639e7badb1f098488a22667642246afb7547b573d9aec9d9d12206"
+      },
+      {
+        "path": "text_encoder_q4.onnx.data",
+        "bytes": 66276792,
+        "upstreamLfsSha256": "009d9c5a79ea3db9f8fc5983744d1bd48fd853cdd2f7bec2501793c7c30e2f3b"
+      },
+      {
+        "path": "unet_mixed_q4q8.onnx",
+        "bytes": 58597136,
+        "upstreamLfsSha256": "7c9a3d95a680e075dc3a968d9487612134cc61b98480aac075308ec754b5fe97"
+      },
+      {
+        "path": "unet_mixed_q4q8.onnx.data",
+        "bytes": 269300480,
+        "upstreamLfsSha256": "58139e40e882ada9f5b43b95ff2388fb10acff59a1ae14dcf84300665e235b04"
+      },
+      {
+        "path": "vae_decoder_fp16.onnx",
+        "bytes": 29879,
+        "upstreamLfsSha256": "815923524de29e78458f2a7d1bc11bbbd08de78530a6606a6cbf6fa33b30de28"
+      },
+      {
+        "path": "vae_decoder_fp16.onnx.data",
+        "bytes": 2441088,
+        "upstreamLfsSha256": "d73caeb7485d734294055ecbe7be3306cb3af3cd87c1d812904508e5ff5db706"
+      }
+    ]
+  }
+}
