@@ -134,6 +134,7 @@ Local inference is not the same as fully offline operation: model downloads, ext
 
 ## Research and developer notes
 
+- [Where HAL’s models come from and what counts as a HAL-trained derivative](docs/HAL-MODEL-LINEAGE.md)
 - [AXIOM progress](research/AXIOM_PROGRESS.md)
 - [AXIOM protocol](research/AXIOM.md)
 - [SYNCHRONY doctrine](research/SYNCHRONY.md)
