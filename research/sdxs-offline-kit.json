@@ -1,0 +1,32 @@
+{
+  "schema": "hal-sdxs-offline-kit/1",
+  "trainer_commit": "da25e8ddcf5be97a72e7e312631c536f671c8e5d",
+  "evaluator_commit": "fbbea58bcfa5134e178f57df017dde107d930426",
+  "expected_payload_bytes": 1766666424,
+  "source": "Official Hugging Face Hub tree metadata for the immutable revisions. Size and LFS digests do not imply that any weights were downloaded or exercised here.",
+  "base": {
+    "repo": "IDKiro/sdxs-512-dreamshaper",
+    "revision": "76f720262bb051da75666b22c902a78c8e16c763",
+    "bytes": 1756872535,
+    "files": {
+      "unet/config.json": {"bytes": 1725},
+      "unet/diffusion_pytorch_model.safetensors": {"bytes": 1263018648, "sha256": "a9cb7932239b22d318f20d80c0062be5f06c9e96b620d3719db49b31f23927cf"},
+      "text_encoder/config.json": {"bytes": 724},
+      "text_encoder/model.safetensors": {"bytes": 492265168, "sha256": "5cd76eb3ed326974cfd66795384e890742dfdb5a80f5f4e4cb1547d51ec75d86"},
+      "scheduler/scheduler_config.json": {"bytes": 480},
+      "tokenizer/vocab.json": {"bytes": 1059962},
+      "tokenizer/merges.txt": {"bytes": 524619},
+      "tokenizer/tokenizer_config.json": {"bytes": 737},
+      "tokenizer/special_tokens_map.json": {"bytes": 472}
+    }
+  },
+  "taesd": {
+    "repo": "madebyollin/taesd",
+    "revision": "614f76814bbe30edbe2e627ace1c2234c81a2c0e",
+    "bytes": 9793889,
+    "files": {
+      "config.json": {"bytes": 597},
+      "diffusion_pytorch_model.safetensors": {"bytes": 9793292, "sha256": "db169d69145ec4ff064e49d99c95fa05d3eb04ee453de35824a6d0f325513549"}
+    }
+  }
+}
