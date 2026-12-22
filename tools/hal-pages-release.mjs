@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 
 const SOURCE = ['index.html','stream.html','gemma-test.html','laboratory.html','creative.html','n0ise-vector.js','knowledge/hal.json'];
 // Only deliberately public entry points. Do not copy research, credentials, or all root scripts.
-const MODULES = ['source-grounding.mjs','hal-tools.mjs','image-direction.mjs','hal-code.mjs','hal-engine-identity.mjs'];
+const MODULES = ['source-grounding.mjs','hal-tools.mjs','image-direction.mjs','image-sdxs.mjs','hal-code.mjs','hal-engine-identity.mjs'];
 const WASM = ['hal-compute.wasm','vendor/wllama/wasm/wllama.wasm'];
 const GENERATED = ['vendor/wllama/index.js',...WASM];
 const MARKER = 'hal-release.json';
