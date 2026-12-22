@@ -7,13 +7,14 @@ import {tmpdir} from 'node:os';
 import {stageRelease,verifyPublished} from './hal-pages-release.mjs';
 
 const rev='1'.repeat(40), old='2'.repeat(40), wasm=Buffer.from([0,97,115,109,1,0,0,0]);
-const html='<span>HAL / 184</span><script type="module">import "./source-grounding.mjs";</script>';
+const html='<span>HAL / 184</span><script type="module">import "./source-grounding.mjs"; import "./hal-engine-identity.mjs";</script>';
 const sourceFiles={
   'index.html':html,'stream.html':'<h1>STREAM</h1>','gemma-test.html':'<h1>Gemma</h1>',
   'laboratory.html':'<h1>Lab</h1>','creative.html':'<h1>Creative</h1>',
   'n0ise-vector.js':'export const draw = true;','knowledge/hal.json':'{}',
   'source-grounding.mjs':'import "./hal-tools.mjs";','hal-tools.mjs':'export const tool = true;',
-  'image-direction.mjs':'export const image = true;','hal-code.mjs':'export const code = true;'
+  'image-direction.mjs':'export const image = true;','hal-code.mjs':'export const code = true;',
+  'hal-engine-identity.mjs':'export const provenance = true;'
 };
 const runtime={'vendor/wllama/index.js':'export const Wllama = true;','vendor/wllama/wasm/wllama.wasm':wasm,'hal-compute.wasm':wasm};
 async function put(root,path,bytes){await mkdir(dirname(join(root,path)),{recursive:true});await writeFile(join(root,path),bytes);}
@@ -80,7 +81,7 @@ test('published check retries an old marker and verifies the normal root plus ge
   });
   const proof=await verifyPublished(site,base,{...once,attempts:2});
   assert.deepEqual(proof,{base,revision:rev,checked:Object.keys(manifest.files).length+2});
-  for(const path of ['','index.html','hal-compute.wasm','vendor/wllama/index.js','vendor/wllama/wasm/wllama.wasm','source-grounding.mjs','hal-tools.mjs','image-direction.mjs','hal-code.mjs'])assert.ok(seen.includes('/HAL10000/'+path),path);
+  for(const path of ['','index.html','hal-compute.wasm','vendor/wllama/index.js','vendor/wllama/wasm/wllama.wasm','source-grounding.mjs','hal-tools.mjs','image-direction.mjs','hal-code.mjs','hal-engine-identity.mjs'])assert.ok(seen.includes('/HAL10000/'+path),path);
   assert.ok(seen.every(path=>!path.includes('?')));
 });
 
