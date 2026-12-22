@@ -1,0 +1,84 @@
+{
+  "schema": "hal-model-research-profiles/1",
+  "byteScope": "Published graph and required graph data only; tokenizer, runtime, cache and resident memory are additional.",
+  "profiles": [
+    {
+      "id": "hal-core-q4-reference",
+      "role": "Existing 135M general-purpose baseline; no app configuration change",
+      "license": "Apache-2.0",
+      "repo": "HuggingFaceTB/SmolLM2-135M-Instruct",
+      "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "format": "ONNX",
+      "dtype": "q4",
+      "generation": "plain instruction",
+      "runtime": "Transformers.js 3.5.2 / Node CPU used for this pinned reference",
+      "backend": "node-cpu",
+      "features": [],
+      "evidence": "local-cpu-measured",
+      "files": [{ "path": "onnx/model_q4.onnx", "bytes": 182068553 }]
+    },
+    {
+      "id": "hal-core-q8-comparison",
+      "role": "Alternative quantization of the same 135M baseline; not promoted",
+      "license": "Apache-2.0",
+      "repo": "HuggingFaceTB/SmolLM2-135M-Instruct",
+      "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "format": "ONNX",
+      "dtype": "q8",
+      "generation": "plain instruction",
+      "runtime": "Transformers.js 3.5.2 / Node CPU used for this pinned reference",
+      "backend": "node-cpu",
+      "features": [],
+      "evidence": "local-cpu-measured-below-quality-gate",
+      "files": [{ "path": "onnx/model_quantized.onnx", "bytes": 137147981 }]
+    },
+    {
+      "id": "hal-vector-q4-existing",
+      "role": "Catalog entry for HAL's existing optional desktop code specialist, not a new engine switch",
+      "license": "Apache-2.0 upstream Qwen weights; community ONNX conversion",
+      "repo": "onnx-community/Qwen2.5-Coder-0.5B-Instruct",
+      "revision": "604bb1988ff789d5024d589c63cf9ae81c0c8ab5",
+      "format": "ONNX",
+      "dtype": "q4",
+      "generation": "plain instruction",
+      "runtime": "HAL's existing Transformers.js 3.5.2 path; this exact pinned graph was not run here",
+      "backend": "browser-webgpu",
+      "features": [],
+      "evidence": "existing-app-configuration-plus-artifact-metadata",
+      "files": [{ "path": "onnx/model_q4.onnx", "bytes": 862087110 }]
+    },
+    {
+      "id": "qwen3-optimized-browser-trial",
+      "role": "Optional text-only tool and coding quality comparison; never a default",
+      "license": "Apache-2.0",
+      "repo": "onnx-community/Qwen3-0.6B-ONNX-OPT",
+      "revision": "4799e655597b49210adb5c1ebe5b9d3bd04005a0",
+      "format": "ONNX",
+      "dtype": "q4f16",
+      "generation": "enable_thinking=false; upstream Hermes-style tool template",
+      "runtime": "Transformers.js WebGPU example from the converter; HAL pinned-runtime compatibility unverified",
+      "backend": "browser-webgpu",
+      "features": ["shader-f16"],
+      "evidence": "metadata-only-not-run",
+      "files": [
+        { "path": "onnx/model_q4f16.onnx", "bytes": 357297 },
+        { "path": "onnx/model_q4f16.onnx_data", "bytes": 355155968 }
+      ]
+    },
+    {
+      "id": "qwen35-gguf-native-research",
+      "role": "Native text comparison only; no vision projector and no browser support claim",
+      "license": "Apache-2.0",
+      "repo": "ggml-org/Qwen3.5-0.8B-GGUF",
+      "revision": "1c0b5292de5ccd62235595d1557c0d70d46c3d9d",
+      "format": "GGUF",
+      "dtype": "Q4_0",
+      "generation": "non-thinking by default; template uses function/parameter tags",
+      "runtime": "Upstream-maintained llama.cpp artifact; not compatible with HAL's ONNX loader",
+      "backend": "native-llama",
+      "features": [],
+      "evidence": "metadata-only-not-run",
+      "files": [{ "path": "Qwen3.5-0.8B-Q4_0.gguf", "bytes": 563036064 }]
+    }
+  ]
+}
