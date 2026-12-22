@@ -109,7 +109,7 @@ const clip=`
       const NativeWorker=Worker;
       window.Worker=function(url,options){
         if(String(url).startsWith('blob:'))return {
-          postMessage(data){if(data.load)queueMicrotask(()=>this.onmessage?.({data:{ready:true}}));},
+          postMessage(data){if(data.load)queueMicrotask(()=>this.onmessage?.({data:{ready:true,checkpoint:data.model==='hal-fusing'?'HuggingFaceTB/SmolLM2-135M-Instruct':data.model}}));},
           terminate(){}
         };
         return new NativeWorker(url,options);
@@ -163,6 +163,14 @@ const clip=`
     await p.locator('#status').getByText(/online/).waitFor();
     await p.locator('#imageModel').selectOption('sdxs');
     await p.keyboard.press('Escape');
+    async function identity(expected){
+      await p.locator('#q').fill('What model are you?');
+      await p.locator('#send').click();
+      const message=p.locator('#chat .message.assistant').last();
+      await message.getByText(expected,{exact:false}).waitFor();
+      assert.match(await message.textContent(),/HAL10000 is the app, not the model weights/);
+    }
+    await identity('Loaded checkpoint: HuggingFaceTB/SmolLM2-135M-Instruct');
     await send(p);
     const run=p.getByRole('button',{name:/Run SDXS · 882 MB model pack/}).last();
     await run.waitFor();await run.click();
@@ -192,6 +200,8 @@ const clip=`
     await p.screenshot({path:path.join(proof,'01-SDXS-fixture-browser.png')});
     await fs.writeFile(path.join(proof,'02-SDXS-contract-fixture-not-generated-art.png'),png);
     assert.deepEqual(requestLog,['tokenizer/vocab.json',...Object.keys(fixtures)]);
+    await identity('No language model is loaded.');
+    nums.identityDidNotReportSdxsAsLanguageWeights=true;
     await p.reload({waitUntil:'domcontentloaded'});
     await p.getByRole('link',{name:'Save SDXS PNG',exact:true}).last().waitFor();
     assert.equal(await p.locator('#chat .image-provenance').last().textContent(),'SDXS DreamShaper · experimental · native 512 × 512 · seed 42');

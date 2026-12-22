@@ -2,19 +2,19 @@ const {test,expect}=require('@playwright/test');
 const path=require('path');
 const root=process.env.HAL_TEST_URL||'http://127.0.0.1:8765';
 const sa={title:'South Africa',extract:'South Africa has three capital cities: Pretoria (administrative), Cape Town (legislative), and Bloemfontein (judicial).',fullurl:'https://en.wikipedia.org/wiki/South_Africa'};
-async function sourcesFixture(page,pages,{unavailable=false,warmFusing=false}={}){
+async function sourcesFixture(page,pages,{unavailable=false,warmFusing=false,workerAnswer='Design A uses stronger contrast. Design B gives its labels more space.'}={}){
  const calls=[],unexpected=[];
- await page.addInitScript(allowWarm=>{
+ await page.addInitScript(({allowWarm,workerAnswer})=>{
   window.testWorkerStarts=0;window.testWorkerMessages=[];
   window.Worker=class{
    constructor(){window.testWorkerStarts++;if(!allowWarm)throw Error('No model startup expected for sources');}
    postMessage(payload){
     window.testWorkerMessages.push({load:!!payload.load,fuse:payload.fuse,model:payload.model});
-    queueMicrotask(()=>this.onmessage?.({data:payload.load?{ready:true}:{answer:'Design A uses stronger contrast. Design B gives its labels more space.'}}));
+    queueMicrotask(()=>this.onmessage?.({data:payload.load?{ready:true,checkpoint:payload.model==='hal-fusing'?'HuggingFaceTB/SmolLM2-135M-Instruct':payload.model}:{answer:workerAnswer}}));
    }
    terminate(){}
   };
- },warmFusing);
+ },{allowWarm:warmFusing,workerAnswer});
  await page.route('**/*',r=>{
   const url=new URL(r.request().url());if(url.origin===root)return r.continue();
   if(url.origin!=='https://en.wikipedia.org'||url.pathname!=='/w/api.php'){unexpected.push(url.origin);return r.abort();}
@@ -189,6 +189,49 @@ test('a warm FUSING local-only turn can answer with its resident worker, without
  const ordinary=await f.ask('Summarize our design critique');
  await expect(ordinary).toContainText('Design A uses stronger contrast');
  expect(await page.evaluate(()=>window.testWorkerMessages.at(-1).fuse)).toBe(true);
+ expect(f.calls).toEqual([]);
+ expect(f.unexpected).toEqual([]);
+});
+test('HAL reports its language model instead of trusting a model’s brand claim',async({page})=>{
+ const f=await sourcesFixture(page,[],{warmFusing:true,workerAnswer:'I am HAL, and HAL trained my model.'});
+ await page.locator('#coreLabel').click();
+ await page.getByRole('button',{name:/HAL Vector/}).click();
+ await page.locator('#load').evaluate(button=>button.click());
+ await expect(page.locator('#status')).toContainText('· online');
+ const answer=await f.ask('What model are you?');
+ await expect(answer).toContainText('HAL10000 is the app');
+ await expect(answer).toContainText('Loaded checkpoint: onnx-community/Qwen2.5-Coder-0.5B-Instruct');
+ await expect(answer).toContainText('upstream weights, not a HAL-trained checkpoint');
+ await expect(answer).not.toContainText('HAL trained my model');
+ expect(await page.evaluate(()=>window.testWorkerMessages)).toEqual([{load:true,fuse:undefined,model:'onnx-community/Qwen2.5-Coder-0.5B-Instruct'}]);
+ expect(f.calls).toEqual([]);
+ expect(f.unexpected).toEqual([]);
+ await page.locator('#coreLabel').click();
+ await page.getByRole('button',{name:/HAL Core/}).click();
+ const switched=await f.ask('Who trained you?');
+ await expect(switched).toContainText('Selected: HAL Core · HuggingFaceTB/SmolLM2-135M-Instruct');
+ await expect(switched).toContainText('No language model is loaded.');
+ await expect(switched).not.toContainText('Qwen2.5');
+ expect(await f.workers()).toBe(1);
+});
+test('FUSING is an app profile, not a checkpoint; a cold identity turn stays local',async({page})=>{
+ const f=await sourcesFixture(page,[],{warmFusing:true});
+ await page.locator('#coreLabel').click();
+ await page.getByRole('button',{name:/HAL FUSING/}).click();
+ await page.locator('#sourceStarter').evaluate(button=>button.click());
+ const cold=await f.ask('Which base model is running this chat?');
+ await expect(cold).toContainText('Selected profile: HAL FUSING');
+ await expect(cold).toContainText('Default checkpoint: HuggingFaceTB/SmolLM2-135M-Instruct');
+ await expect(cold).toContainText('No language model is loaded.');
+ expect(await f.workers()).toBe(0);
+ await page.locator('#load').evaluate(button=>button.click());
+ await expect(page.locator('#status')).toContainText('· online');
+ const warm=await f.ask('Were you trained by HAL?');
+ await expect(warm).toContainText('Loaded checkpoint: HuggingFaceTB/SmolLM2-135M-Instruct');
+ await expect(warm).toContainText('upstream weights, not a HAL-trained checkpoint');
+ const older=await f.ask('What model wrote your previous reply?');
+ await expect(older).toContainText('this build does not record it per message');
+ expect(await page.evaluate(()=>window.testWorkerMessages)).toHaveLength(1);
  expect(f.calls).toEqual([]);
  expect(f.unexpected).toEqual([]);
 });
