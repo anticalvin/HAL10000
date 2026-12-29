@@ -3,11 +3,11 @@ import {copyFile,mkdir,readFile,lstat,writeFile} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const SOURCE = ['index.html','stream.html','gemma-test.html','laboratory.html','creative.html','n0ise-vector.js','knowledge/hal.json'];
+const SOURCE = ['index.html','stream.html','gemma-test.html','laboratory.html','creative.html','nano.html','n0ise-vector.js','knowledge/hal.json'];
 // Only deliberately public entry points. Do not copy research, credentials, or all root scripts.
-const MODULES = ['source-grounding.mjs','hal-tools.mjs','image-direction.mjs','image-sdxs.mjs','hal-code.mjs','hal-engine-identity.mjs'];
+const MODULES = ['source-grounding.mjs','hal-tools.mjs','image-direction.mjs','image-sdxs.mjs','hal-code.mjs','hal-engine-identity.mjs','hal-nano-config.mjs','hal-nano-worker.mjs','hal-nano-session.mjs','hal-nano-ui.mjs'];
 const WASM = ['hal-compute.wasm','vendor/wllama/wasm/wllama.wasm'];
-const GENERATED = ['vendor/wllama/index.js',...WASM];
+const GENERATED = ['vendor/wllama/index.js','vendor/wllama/LICENSE.txt','vendor/webllm/index.js','vendor/webllm/LICENSE.txt',...WASM];
 const MARKER = 'hal-release.json';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const checkRevision = revision => {
@@ -67,7 +67,7 @@ function checkPublicURL(url){
 }
 const contentType = path => path.endsWith('.wasm') ? /^application\/wasm\b/i
   : path.endsWith('.js')||path.endsWith('.mjs') ? /^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)\b/i
-    : path.endsWith('.json') ? /^application\/json\b/i : /^text\/html\b/i;
+    : path.endsWith('.json') ? /^application\/json\b/i : path.endsWith('.txt') ? /^text\/plain\b/i : /^text\/html\b/i;
 async function get(base,path){
   // Fetch the ordinary browser URL, not a query-string variant which might be
   // fresh while the app's normal URL is still stale. No network credentials.

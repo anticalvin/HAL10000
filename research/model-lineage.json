@@ -6,7 +6,8 @@
     "laboratory.html",
     "gemma-test.html",
     "stream.html",
-    "creative.html"
+    "creative.html",
+    "nano.html"
   ],
   "observedOfficialMetadataDateUTC": "2026-12-21",
   "halTrainedArtifactsSelected": [],
@@ -278,6 +279,48 @@
         "releaseNote": "The MediaPipe library's code license is not evidence for the downloadable weight file."
       },
       "runtime": "MediaPipe Tasks Vision 0.10.22-rc.20250304 / CPU",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "nano-gpu",
+      "entry": "HAL Nano / WebGPU",
+      "sourceFiles": [
+        "hal-nano-config.mjs"
+      ],
+      "artifact": {
+        "id": "mlc-ai/Qwen2.5-Coder-0.5B-Instruct-q4f32_1-MLC",
+        "kind": "upstream-mlc",
+        "requestedRevision": "2035ca7410922b3e36b92d6156be2e2bf1f95e62",
+        "observedHubRevision": "2035ca7410922b3e36b92d6156be2e2bf1f95e62"
+      },
+      "upstreamBase": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "license": {
+        "reported": "Apache-2.0 (upstream Qwen base)",
+        "reference": "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct",
+        "releaseNote": "Pinned upstream package; respect upstream/converter notices. No HAL-trained weights selected."
+      },
+      "runtime": "WebLLM 0.2.89 / WebGPU q4f32_1",
+      "halTraining": "none-selected"
+    },
+    {
+      "id": "nano-cpu",
+      "entry": "HAL Nano / CPU",
+      "sourceFiles": [
+        "hal-nano-config.mjs"
+      ],
+      "artifact": {
+        "id": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
+        "kind": "upstream-gguf",
+        "requestedRevision": "ebb2015119c907b064c512bf053e945850b5875f",
+        "observedHubRevision": "ebb2015119c907b064c512bf053e945850b5875f"
+      },
+      "upstreamBase": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "license": {
+        "reported": "Apache-2.0 (upstream Qwen base)",
+        "reference": "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct",
+        "releaseNote": "Pinned upstream package; respect upstream/converter notices. No HAL-trained weights selected."
+      },
+      "runtime": "Wllama 4.1.0 / WASM q4_0",
       "halTraining": "none-selected"
     }
   ],

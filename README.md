@@ -51,6 +51,10 @@ These changes are in pull requests, not verified live on the public site.
 - **[A gate for changing model weights](https://github.com/anticalvin/HAL10000/pull/5).** Two quantized variants ran against 16 held-out prompts each. Neither passed the strict answer contract, so neither qualified to replace the current model. This adds evaluation, not new default weights or proof of faster iPhone inference.
 - **[An artifact test that follows the actual menu](https://github.com/anticalvin/HAL10000/pull/4).** The test now opens Menu → Settings → Make an HTML artifact, including after reload. This changes the test, not the app.
 
+## HAL Nano · local coding research
+
+Experimental phone/desktop chat engines: open the normal HAL model picker and choose **HAL Nano / CPU** or **HAL Nano / WebGPU** (supported browsers only). These use pinned upstream Qwen Coder 0.5B quantizations, the same HAL tools and conversation harness, and a deliberately small context. [Nano lab](nano.html) · [provenance, measured results, and weight experiment](docs/HAL-NANO.md). No HAL-trained checkpoint is selected yet.
+
 ## How HAL works
 
 ```mermaid

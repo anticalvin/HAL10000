@@ -1,0 +1,33 @@
+name: HAL Nano private weight experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/hal-nano-phone']
+    paths: ['.github/workflows/nano-private-pilot.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hal-nano-private-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: github.repository == 'anticalvin/HAL10000'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU research stack
+        run: |
+          pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers==4.49.0 peft==0.14.0 huggingface_hub==0.36.2
+      - name: Train bounded adapter and record independent holdouts
+        run: python research/nano_pilot.py --out nano-pilot --threads 4 --epochs 1
+      - name: Archive experimental candidate only to private owner registry
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "::error::Configure repository-scoped Hugging Face write access in GitHub Actions"; exit 1; fi
+          python research/nano_archive.py
