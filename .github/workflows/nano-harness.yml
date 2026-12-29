@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +21,12 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
+      - name: Select an installed Chrome or install supported Chromium
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
       - run: node --test tests/hal-nano.test.mjs tests/hal-engine-identity.test.mjs tools/hal-pages-release.test.mjs
       - run: node tests/hal-nano-harness.browser.cjs
