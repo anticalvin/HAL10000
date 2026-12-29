@@ -1,0 +1,26 @@
+name: HAL Nano harness
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'hal-nano-*.mjs'
+      - 'nano.html'
+      - 'hal-engine-identity.mjs'
+      - 'tests/hal-nano*'
+      - '.github/workflows/nano-harness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/hal-nano.test.mjs tests/hal-engine-identity.test.mjs tools/hal-pages-release.test.mjs
+      - run: node tests/hal-nano-harness.browser.cjs

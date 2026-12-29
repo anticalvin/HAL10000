@@ -10,13 +10,15 @@ const rev='1'.repeat(40), old='2'.repeat(40), wasm=Buffer.from([0,97,115,109,1,0
 const html='<span>HAL / 184</span><script type="module">import "./source-grounding.mjs"; import "./hal-engine-identity.mjs"; import "./image-sdxs.mjs";</script>';
 const sourceFiles={
   'index.html':html,'stream.html':'<h1>STREAM</h1>','gemma-test.html':'<h1>Gemma</h1>',
-  'laboratory.html':'<h1>Lab</h1>','creative.html':'<h1>Creative</h1>',
+  'laboratory.html':'<h1>Lab</h1>','creative.html':'<h1>Creative</h1>','nano.html':'<script type="module" src="./hal-nano-ui.mjs"></script>',
   'n0ise-vector.js':'export const draw = true;','knowledge/hal.json':'{}',
   'source-grounding.mjs':'import "./hal-tools.mjs";','hal-tools.mjs':'export const tool = true;',
   'image-direction.mjs':'export const image = true;','image-sdxs.mjs':'export const sdxs = true;','hal-code.mjs':'export const code = true;',
-  'hal-engine-identity.mjs':'export const provenance = true;'
+  'hal-engine-identity.mjs':'export const provenance = true;',
+  'hal-nano-config.mjs':'export const data = {};','hal-nano-worker.mjs':'export const worker = true;',
+  'hal-nano-session.mjs':'export const session = true;','hal-nano-ui.mjs':'import "./hal-nano-config.mjs"; import "./hal-nano-worker.mjs"; import "./hal-nano-session.mjs";'
 };
-const runtime={'vendor/wllama/index.js':'export const Wllama = true;','vendor/wllama/wasm/wllama.wasm':wasm,'hal-compute.wasm':wasm};
+const runtime={'vendor/wllama/index.js':'export const Wllama = true;','vendor/wllama/wasm/wllama.wasm':wasm,'hal-compute.wasm':wasm,'vendor/webllm/index.js':'export const MLCEngine = true;','vendor/webllm/LICENSE.txt':'Apache 2.0','vendor/wllama/LICENSE.txt':'MIT'};
 async function put(root,path,bytes){await mkdir(dirname(join(root,path)),{recursive:true});await writeFile(join(root,path),bytes);}
 async function fixture(t){
   const root=await mkdtemp(join(tmpdir(),'hal-pages-proof-'));
@@ -26,7 +28,7 @@ async function fixture(t){
   for(const [path,bytes] of Object.entries(runtime))await put(site,path,bytes);
   return {source,site};
 }
-const mime=path=>path.endsWith('.wasm')?'application/wasm':/\.m?js$/.test(path)?'text/javascript':path.endsWith('.json')?'application/json':'text/html';
+const mime=path=>path.endsWith('.wasm')?'application/wasm':/\.m?js$/.test(path)?'text/javascript':path.endsWith('.json')?'application/json':path.endsWith('.txt')?'text/plain':'text/html';
 async function publicSite(t,site,respond=()=>null){
   const files={};
   for(const path of ['index.html',...Object.keys(sourceFiles).slice(1),...Object.keys(runtime),'hal-release.json'])files[path]=await readFile(join(site,path));

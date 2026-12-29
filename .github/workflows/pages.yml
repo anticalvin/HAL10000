@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tools/hal-pages-release.test.mjs
+      - run: node --test tools/hal-pages-release.test.mjs tests/hal-nano.test.mjs
   deploy:
     if: github.event_name != 'pull_request'
     permissions:
@@ -36,14 +36,20 @@ jobs:
         with:
           node-version: '22'
       - name: Test the release verifier
-        run: node --test tools/hal-pages-release.test.mjs
+        run: node --test tools/hal-pages-release.test.mjs tests/hal-nano.test.mjs
       - name: Build and verify staged HAL Pages artifact
         run: |
-          mkdir -p site/vendor/wllama
+          mkdir -p site/vendor/wllama site/vendor/webllm
           vendor=$(mktemp -d)
           npm pack @wllama/wllama@4.1.0 --pack-destination "$vendor"
           tar -xzf "$vendor/wllama-wllama-4.1.0.tgz" -C "$vendor"
           cp -r "$vendor/package/esm/." site/vendor/wllama/
+          cp "$vendor/package/LICENCE" site/vendor/wllama/LICENSE.txt
+          mlc=$(mktemp -d)
+          npm pack @mlc-ai/web-llm@0.2.89 --pack-destination "$mlc"
+          tar -xzf "$mlc/mlc-ai-web-llm-0.2.89.tgz" -C "$mlc"
+          cp "$mlc/package/lib/index.js" site/vendor/webllm/index.js
+          cp "$mlc/package/LICENSE" site/vendor/webllm/LICENSE.txt
           rustup target add wasm32-unknown-unknown
           rustc --test compute/kernels.rs -o "$RUNNER_TEMP/hal-kernel-tests"
           "$RUNNER_TEMP/hal-kernel-tests"

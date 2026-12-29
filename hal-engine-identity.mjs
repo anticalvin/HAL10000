@@ -1,9 +1,12 @@
+import {PROFILES} from './hal-nano-config.mjs';
 // HAL is the app. Only these shipped language checkpoints have known provenance.
 const CORE='HuggingFaceTB/SmolLM2-135M-Instruct';
 const CORTEX='HuggingFaceTB/SmolLM2-360M-Instruct';
 const FUSING='hal-fusing';
 const checkpoints=new Map([
  [CORE,{profile:'HAL Core',publisher:'Hugging Face'}],
+ ['hal-nano-gpu',{profile:'HAL Nano / WebGPU',publisher:'Qwen, converted by MLC',artifact:PROFILES.gpu.repo+' @ '+PROFILES.gpu.revision}],
+ ['hal-nano-cpu',{profile:'HAL Nano / CPU',publisher:'Qwen',artifact:PROFILES.cpu.repo+' @ '+PROFILES.cpu.revision}],
  [CORTEX,{profile:'HAL Cortex',publisher:'Hugging Face'}],
  ['HuggingFaceTB/SmolLM2-1.7B-Instruct',{profile:'SmolLM2 1.7B',publisher:'Hugging Face'}],
  ['onnx-community/Qwen2.5-Coder-0.5B-Instruct',{profile:'HAL Vector',publisher:'Qwen, converted by ONNX Community'}],
@@ -32,7 +35,7 @@ export function engineIdentityIntent(question){
 
 const checkpointLabel=id=>{
  const entry=checkpoints.get(id);
- return entry?id+' ('+entry.publisher+')':null;
+ return entry?(entry.artifact||id)+' ('+entry.publisher+')':null;
 };
 
 export function engineIdentityReceipt({selected,confirmed=null,state='idle',mobile=false,previous=false}={}){

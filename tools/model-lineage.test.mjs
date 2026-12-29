@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {PROFILES} from '../hal-nano-config.mjs';
 
 // Deliberately offline. These are source declarations, not remote files or inference.
 const read = relative => readFileSync(new URL('../'+relative,import.meta.url),'utf8');
 const catalog=JSON.parse(read('research/model-lineage.json'));
-const pages=['index.html','laboratory.html','gemma-test.html','stream.html','creative.html'];
-const actual=Object.fromEntries(pages.map(file=>[file,read(file)]));
+const pages=['index.html','laboratory.html','gemma-test.html','stream.html','creative.html','nano.html'];
+const sourceFiles=[...pages,'hal-nano-config.mjs'];
+const actual=Object.fromEntries(sourceFiles.map(file=>[file,read(file)]));
 const sha=/^[a-f0-9]{40}$/;
 
 function modelReferences(source){
@@ -28,12 +30,13 @@ function modelReferences(source){
   for(const m of source.matchAll(/https:\/\/storage\.googleapis\.com\/mediapipe-models\/[^'\s"]+/g)){
     add(m[0],m[0].match(/\/(float16\/\d+)\//)[1]);
   }
+  for(const m of source.matchAll(new RegExp("repo:'("+repo+")',revision:'([^']+)'" ,'g')))add(m[1],m[2]);
   return found;
 }
 
 function checkReferences(ledger,sources){
-  const discovered=Object.fromEntries(pages.map(p=>[p,modelReferences(sources[p])]));
-  const declared=Object.fromEntries(pages.map(p=>[p,new Map()]));
+  const discovered=Object.fromEntries(sourceFiles.map(p=>[p,modelReferences(sources[p])]));
+  const declared=Object.fromEntries(sourceFiles.map(p=>[p,new Map()]));
   for(const {artifact,sourceFiles} of ledger.models){
     for(const file of sourceFiles){
       assert.ok(Object.hasOwn(declared,file),'Unrecognized site source: '+file);
@@ -41,7 +44,7 @@ function checkReferences(ledger,sources){
       declared[file].set(artifact.id,artifact.requestedRevision);
     }
   }
-  for(const file of pages){
+  for(const file of sourceFiles){
     for(const [id,pin] of discovered[file]){
       assert.ok(declared[file].has(id),'Undocumented model in '+file+': '+id);
       assert.equal(declared[file].get(id),pin,'Revision mismatch for '+id+' in '+file);
@@ -98,4 +101,13 @@ test('changing a model or its pinned revision requires updating lineage',()=>{
 });
 test('published NanoDiffuser size and inference contract is captured without downloading anything',()=>{
   checkNano(actual['index.html'],catalog.nanoDiffuserContract);
+});
+
+test('Nano runtime artifacts match lineage and both are selectable upstream models',()=>{
+ for(const key of ['gpu','cpu']){
+  const p=PROFILES[key],m=catalog.models.find(x=>x.id==='nano-'+key);
+  assert.equal(m.artifact.id,p.repo);assert.equal(m.artifact.requestedRevision,p.revision);
+  assert.equal(m.halTraining,'none-selected');
+  assert.ok(actual['index.html'].includes('value="hal-nano-'+key+'"'));
+ }
 });
